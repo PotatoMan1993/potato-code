@@ -16,8 +16,8 @@
 - **完整 Agent 运行时**：ReAct 循环、工具调用保序分批（只读并发 / 副作用串行）、取消与异常路径的历史合法性兜底，避免下一轮请求因 tool_call/tool_result 不配对而失败。
 - **五层权限护栏**：黑名单 → 路径沙箱 → 三级规则文件 → 模式矩阵 → 人在回路；规则支持精确、正则、反向、glob 四种匹配。
 - **长会话不崩**：两层上下文压缩（大结果落盘 + LLM 摘要）、真实 usage 锚点估算、摘要熔断与紧急压缩。
-- **可插拔扩展面**：MCP 工具、Skill 能力包、11 个生命周期 Hook、SubAgent 主从任务分发。
-- **可验证的工程质量**：约 1.4 万行源码、58 个测试文件，覆盖 Agent Loop、权限、压缩、Hook、Skill、SubAgent；配套 ruff / mypy 检查命令；ch02–ch15 共 14 章设计文档全部在 `docs/`。
+- **可插拔扩展面**：MCP 工具、Skill 能力包、11 个生命周期 Hook、SubAgent 主从任务分发、Worktree 并行隔离。
+- **可验证的工程质量**：约 1.6 万行源码、68 个测试文件，覆盖 Agent Loop、权限、压缩、Hook、Skill、SubAgent、Worktree；配套 ruff / mypy 检查命令；ch02–ch16 共 15 章设计文档全部在 `docs/`。
 
 ## 快速开始
 
@@ -150,6 +150,7 @@ uv run pytest
 | `/memory` | 查看已加载的记忆文件 |
 | `/hooks` | 列出已加载的 Hook |
 | `/review` | 请求 AI 审查当前代码变更 |
+| `/worktree` | 管理 Worktree 隔离副本：`create` / `list` / `enter` / `exit` / `remove` |
 | `/exit` | 退出 PotatoCode |
 
 另提供 `/skill` 管理命令（`list` / `info` / `reload`），以及每个 Skill 自动生成的同名斜杠命令。
@@ -162,7 +163,7 @@ uv run pytest
 | 工具系统 | `read_file` / `write_file` / `edit_file` / `bash` / `glob` / `grep`，超时与结构化错误回灌 |
 | 权限 | 五层短路、4 种模式（default / acceptEdits / plan / bypassPermissions）、三级规则、人在回路三选 |
 | 上下文 | 两层压缩、三种触发（自动 / 手动 / 紧急）、熔断保护、超长工具结果落盘 |
-| 扩展 | MCP（stdio / HTTP 双传输）、Skill（inline / fork）、Hook（11 事件 / 4 类动作，subagent 占位）、SubAgent（定义式 / Fork / 后台） |
+| 扩展 | MCP（stdio / HTTP 双传输）、Skill（inline / fork）、Hook（11 事件 / 4 类动作，subagent 占位）、SubAgent（定义式 / Fork / 后台 / worktree 隔离）、Worktree（创建 / 快速恢复 / 变更保护 / 过期清理） |
 | 会话 | JSONL 实时存档、`/resume`、30 天过期清理、自动记忆、`POTATOCODE.md` 项目指令 |
 | 界面 | Textual TUI、Markdown 渲染、斜杠补全、双通道输出、后台任务通知 |
 
@@ -197,7 +198,7 @@ permissions:
 ┌──────────────────────────────────────────────────────────────┐
 │ tui          Textual App · 状态机 · 事件流消费 · 命令桥接     │
 ├──────────────────────────────────────────────────────────────┤
-│ 扩展面        command · skills · hook · subagent · task       │
+│ 扩展面        command · skills · hook · subagent · task · worktree │
 ├──────────────────────────────────────────────────────────────┤
 │ agent        ReAct Loop · run_to_completion · AgentTool       │
 ├──────────────────────────────────────────────────────────────┤
@@ -214,7 +215,7 @@ permissions:
 - **缓存前缀稳定**：系统提示模块化排序、压缩替换决策冻结、环境段与 reminder 走独立通道，尽量复用 prompt cache。
 - **降级不打断**：工具、压缩、记忆、Hook、会话恢复的失败都转为结构化错误回灌或跳过，不终止主对话。
 
-完整分层图、一次对话的数据流、11 个 Hook 事件与各子系统细节见 [`docs/architecture.md`](docs/architecture.md)。
+完整分层图、一次对话的数据流、11 个 Hook 事件与各子系统细节见 [`docs/architecture.md`](docs/architecture.md)（ch02–ch16）。
 
 ## 扩展能力
 
@@ -229,6 +230,24 @@ permissions:
 ### SubAgent：主从任务分发
 
 主 Agent 通过 `Agent` 工具把独立子任务交给子 Agent，支持定义式（角色文件）与 Fork 式（继承父对话）；前台超时自动转后台，完成后以 `<task-notification>` 回流。内置 `general-purpose`、`Explore`、`Plan` 三个角色，也可在 `.potatocode/agents/` 自定义。
+
+角色文件里声明 `isolation: worktree`，子 Agent 会自动在独立的 Git Worktree 副本中工作：与主目录文件系统完全隔离，任务结束后无变更自动清理、有变更保留路径与分支名回流供审查——并行子任务不再互相踩文件。
+
+### Worktree：并行空间隔离
+
+Git 分支只能做时间维度的隔离（切换即覆盖工作目录），Worktree 提供空间维度：同一仓库同时挂多个工作目录、共享版本库、各占一个分支。
+
+```text
+/worktree create demo-feature   # 创建 .potatocode/worktrees/demo-feature（分支 worktree-demo-feature）
+/worktree list                  # 查看全部副本（active / manual 标记）
+/worktree enter demo-feature    # 进入副本：后续工具调用的相对路径以此为基准（不改变进程 cwd）
+/worktree exit --remove         # 退出会话；有未提交修改时拒绝删除，--discard 强制
+/worktree remove demo-feature --discard
+```
+
+- 名称经严格校验（字符集 / 长度 / 拒绝 `.` 与 `..` 段），防路径遍历；嵌套名 `team/alice` 落盘为 `team+alice`
+- 创建后自动补齐运行环境：复制本地配置、继承 git hooks、软链 `node_modules` 等大目录、按 `.worktreeinclude` 复制被忽略但需要的文件
+- 目录已存在时走快速恢复（纯文件系统读还原，不调 git 子进程）；过期临时副本启动时后台自动清理（有未提交修改 / 未推送 commit 的一律保留）
 
 ### MCP：接入外部工具生态
 
@@ -259,6 +278,7 @@ src/potatocode/
 ├── hook/          # 生命周期 Hook
 ├── subagent/      # Agent 角色定义与三层目录
 ├── task/          # 后台任务管理
+├── worktree/      # Git Worktree 隔离：生命周期 / explicit cwd / 过期清理
 ├── command/       # 斜杠命令注册中心
 ├── prompt/        # 系统提示装配与缓存通道
 ├── session/       # JSONL 会话存档
@@ -266,8 +286,8 @@ src/potatocode/
 ├── instructions/  # POTATOCODE.md 三层加载
 ├── tui/           # Textual 界面
 └── cli.py         # 组装根
-tests/             # 58 个测试文件
-docs/              # ch02–ch15 设计文档 + architecture.md
+tests/             # 68 个测试文件
+docs/              # ch02–ch16 设计文档 + architecture.md
 ```
 
 ## 开发与测试
@@ -279,7 +299,7 @@ uv run pytest
 uv run mypy src/potatocode
 ```
 
-项目采用 spec 驱动开发：每章在 `docs/chXX/` 下依次产出 `spec.md` → `plan.md` → `task.md` → `checklist.md`，完成后对照 checklist 验收。架构总览与 14 章能力演进见 [`docs/architecture.md`](docs/architecture.md)。
+项目采用 spec 驱动开发：每章在 `docs/chXX/` 下依次产出 `spec.md` → `plan.md` → `task.md` → `checklist.md`，完成后对照 checklist 验收。架构总览与 15 章能力演进见 [`docs/architecture.md`](docs/architecture.md)。
 
 ## 设计取舍与已知边界
 
@@ -287,6 +307,7 @@ uv run mypy src/potatocode
 - 模型别名切换接口已预留，`Agent` 工具暂沿用父 provider。
 - 后台任务不跨会话持久化；前台子 Agent 仅在超时后自动转后台，暂不支持 ESC 手动切换。
 - Hook 的 `subagent` 动作目前为占位实现。
+- Worktree 隔离不做合并策略与跨目录同步（交给上层 `git merge`）；symlink 环境初始化在 Windows 上不保证（失败即跳过）；worktree 会话同一仓库同时只支持一个 PotatoCode 实例操作。
 
 ## 贡献
 
