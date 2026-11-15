@@ -7,12 +7,53 @@ handler 只依赖该协议，不持有任何 Textual 类型；`PotatoCodeApp` �
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from ..permission import Mode
 
 if TYPE_CHECKING:
     from ..agent import Agent  # 仅类型引用：current_agent 的返回值（ch13）
+
+
+@dataclass(slots=True)
+class WorktreeSummary:
+    """/worktree list 的一行摘要（ch16 F25）。"""
+
+    name: str  # 原始 slug
+    path: str  # 绝对路径
+    branch: str  # worktree-<flat_slug>
+    active: bool  # 是否为当前 session 所在 worktree
+    manual: bool  # 是否用户手动创建
+
+
+class WorktreeAccessor(Protocol):
+    """worktree 管理能力面（ch16 F24-F28）。
+
+    handler 只依赖该协议，不持有 worktree.Manager——command 包不导入 worktree
+    （plan 技术决策：避免 command 包反向依赖新增子系统）；TUI 侧以
+    WorktreeAdapter 适配真实 Manager。
+    """
+
+    async def create(self, name: str) -> tuple[str, str]:
+        """创建 worktree，返回 (path, branch)。"""
+        ...
+
+    def list(self) -> list[WorktreeSummary]:
+        """列出全部活跃 worktree（按 name 排序）。"""
+        ...
+
+    async def enter(self, name: str) -> str:
+        """进入 worktree（设置主 Agent 的 explicit cwd），返回 worktree 路径。"""
+        ...
+
+    async def exit(self, action: str, discard: bool) -> bool:
+        """退出当前 session；action 为 "keep"/"remove"，返回是否已删除。"""
+        ...
+
+    async def remove(self, name: str, discard: bool) -> None:
+        """删除指定 worktree（discard=True 跳过变更保护）。"""
+        ...
 
 
 class UI(Protocol):
@@ -91,6 +132,11 @@ class UI(Protocol):
         """SkillHost 协议复用：fork skill 结果回流（实现通常委托上一方法）。"""
         ...
 
+    # ── Worktree 管理（ch16） ──
+    def worktree_accessor(self) -> WorktreeAccessor | None:
+        """worktree 管理能力面（未启用 worktree 功能时为 None）。"""
+        ...
+
     # ── 状态机查询 ──
     def idle(self) -> bool: ...
 
@@ -166,6 +212,9 @@ class NopUI:
 
     def skill_deliver_result(self, text: str) -> None:
         pass
+
+    def worktree_accessor(self) -> WorktreeAccessor | None:
+        return None
 
     def idle(self) -> bool:
         return True

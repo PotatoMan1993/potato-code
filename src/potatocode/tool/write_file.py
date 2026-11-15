@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import Result, _parse_args
+from .ctx import resolve_path
 
 
 class WriteFileTool:
@@ -40,7 +41,8 @@ class WriteFileTool:
         if not isinstance(content, str):
             return Result(content="参数 content 应为字符串", is_error=True)
 
-        p = Path(path)
+        # ch16：相对路径以 ctx cwd（worktree 注入）为基准解析（F17）
+        p = Path(resolve_path(str(path)))
         try:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(content, encoding="utf-8")

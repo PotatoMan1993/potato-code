@@ -24,6 +24,7 @@ from ..subagent import Definition
 from ..task.manager import PartialState
 from ..tool import Result
 from . import AUTO_BACKGROUND_SECONDS, Agent, ApprovalRequest, Event, Phase
+from .agent_worktree import _execute_with_worktree
 from .fork import build_forked_messages
 from .runtime import new_sub_runtime
 from .subagent_context import SUBAGENT_DEPTH
@@ -108,11 +109,17 @@ class AgentTool:
     """
 
     def __init__(
-        self, catalog: SubAgentCatalog, task_mgr: TaskManagerLike, bg_enabled: bool
+        self,
+        catalog: SubAgentCatalog,
+        task_mgr: TaskManagerLike,
+        bg_enabled: bool,
+        worktree_mgr: object | None = None,
     ) -> None:
         self._catalog = catalog
         self._task_mgr = task_mgr
         self._bg_enabled = bg_enabled  # N6：enable_subagent_background 配置开关
+        # ch16：worktree 管理器（isolation:worktree 分支用）；None 表示未启用
+        self._worktree_mgr = worktree_mgr
         self._parent_getter: Callable[[], Agent | None] | None = None
         self._conv_getter: Callable[[], Conversation] | None = None
 
@@ -213,6 +220,17 @@ class AgentTool:
 
         # 后台判定（F17/F18）：显式 run_in_background / 角色强制 / Fork 强制
         background = definition.background or parsed.run_in_background or definition.is_fork()
+        # ch16 isolation:worktree（F23 本期最小实现）：强制前台同步执行，
+        # 忽略 background——worktree 的创建与 auto_cleanup 必须随工具调用收尾
+        is_worktree_isolated = definition.isolation == "worktree"
+        if is_worktree_isolated:
+            if self._worktree_mgr is None:
+                return Result(
+                    content="worktree manager not configured（isolation:worktree 需要启用 "
+                    "worktree 管理器，当前不可用）",
+                    is_error=True,
+                )
+            background = False
         if background and not self._bg_enabled:
             return Result(
                 content=(
@@ -238,6 +256,17 @@ class AgentTool:
                         ensure_ascii=False,
                     )
                 )
+            if is_worktree_isolated:
+                # ch16：在临时 worktree 里前台跑完（notice 注入 + ctx cwd + auto_cleanup）
+                events: asyncio.Queue = asyncio.Queue(maxsize=64)
+                try:
+                    final_text = await _execute_with_worktree(
+                        self._worktree_mgr, sub_agent, sub_conv, task_text, events
+                    )
+                except Exception as sub_error:  # 与前台路径一致：异常包成结构化错误（N3）
+                    logger.warning("worktree 子 Agent 异常: %s", sub_error)
+                    return Result(content=f"子 Agent 执行出错: {sub_error}", is_error=True)
+                return Result(content=final_text)
             return await self._run_foreground(sub_agent, sub_conv, task_text, parsed.name)
         finally:
             SUBAGENT_DEPTH.reset(token)

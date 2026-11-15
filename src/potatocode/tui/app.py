@@ -6,6 +6,8 @@ import asyncio
 import logging
 import os
 import time
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from rich.text import Text
 from textual import events
@@ -56,6 +58,10 @@ from .view import (
     statusbar_content,
     user_block,
 )
+from .worktree_adapter import WorktreeAdapter
+
+if TYPE_CHECKING:
+    from ..worktree import Manager as WorktreeManager
 
 logger = logging.getLogger(__name__)
 
@@ -249,6 +255,7 @@ class PotatoCodeApp(CompletionMixin, CommandMixin, TasksMixin, StreamMixin, App)
         hook_engine: HookEngine | None = None,
         task_mgr: TaskManager | None = None,
         subagent_catalog: SubagentCatalog | None = None,
+        worktree_mgr: WorktreeManager | None = None,
     ) -> None:
         super().__init__()
         self.providers = providers
@@ -314,6 +321,13 @@ class PotatoCodeApp(CompletionMixin, CommandMixin, TasksMixin, StreamMixin, App)
         # ch15 后台任务管理器与子 Agent 目录：cli 注入；未注入时相关协程不启动
         self.task_mgr = task_mgr
         self.subagent_catalog = subagent_catalog
+        # ch16 worktree：管理器与显式 cwd（空串 = 进程 cwd）；启动时恢复遗留 session
+        self.worktree_mgr = worktree_mgr
+        self.active_cwd: str = ""
+        if worktree_mgr is not None:
+            restored_session = worktree_mgr.current_session
+            if restored_session is not None:
+                self.active_cwd = restored_session.worktree_path
         self._task_consumers: list[asyncio.Task] = []  # 持引用防消费协程被回收
         self._stream_task: asyncio.Task | None = None
         self._timer: Timer | None = None
@@ -372,6 +386,22 @@ class PotatoCodeApp(CompletionMixin, CommandMixin, TasksMixin, StreamMixin, App)
     def main_agent(self) -> Agent | None:
         """当前主 Agent（ch15 T29：Agent 工具经 getter 回填 parent 引用）。"""
         return self.agent
+
+    # ────────────────────── ch16 worktree ──────────────────────
+
+    def worktree_accessor(self):
+        """UI Protocol：worktree 管理能力面（未注入管理器时为 None）。"""
+        if self.worktree_mgr is None:
+            return None
+        return WorktreeAdapter(self.worktree_mgr, self._set_active_cwd)
+
+    def _set_active_cwd(self, directory: str) -> None:
+        """WorktreeAdapter 回调：更新主 Agent 的显式 cwd（空串 = 进程 cwd）。"""
+        self.active_cwd = directory
+
+    def _effective_cwd(self) -> str:
+        """本轮 Run 的工具路径基准：active_cwd 优先，否则进程 cwd（F18）。"""
+        return self.active_cwd or str(Path.cwd())
 
     # ────────────────────── 状态切换 ──────────────────────
 

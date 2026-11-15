@@ -25,6 +25,9 @@ AGENT_NAME_REGEX = re.compile(r"^[A-Za-z][A-Za-z0-9\-_]{0,31}$")
 # model 合法取值（F4）；未知取值警告后降级为 inherit（AC22）
 VALID_MODELS: frozenset[str] = frozenset({"inherit", "haiku", "sonnet", "opus"})
 
+# isolation 合法取值（ch16 F20）；未知取值警告后降级为 ""（无隔离）
+VALID_ISOLATIONS: frozenset[str] = frozenset({"", "worktree"})
+
 # frontmatter 开闭定界符（必须独占一行，与 skills 约定一致）
 FRONTMATTER_DELIMITER = "---"
 
@@ -119,6 +122,12 @@ def parse_definition(data: bytes, file_path: str, source: Source) -> Definition:
 
     background = bool(meta.get("background") or False)
 
+    # isolation（ch16 F20）："" / "worktree" 合法；非法值 stderr 警告回落 ""（不破坏旧行为）
+    isolation = str(meta.get("isolation") or "").strip()
+    if isolation not in VALID_ISOLATIONS:
+        _warn_invalid_value("isolation", isolation, "(no isolation)", file_path)
+        isolation = ""
+
     return Definition(
         name=name,
         description=description,
@@ -129,6 +138,7 @@ def parse_definition(data: bytes, file_path: str, source: Source) -> Definition:
         permission_mode=permission_mode,
         dont_ask=dont_ask,
         background=background,
+        isolation=isolation,
         system_prompt=body,
         file_path=file_path,
         source=source,
@@ -147,6 +157,7 @@ def parse_file(path: Path | str, source: Source) -> Definition:
 
 __all__ = [
     "AGENT_NAME_REGEX",
+    "VALID_ISOLATIONS",
     "VALID_MODELS",
     "AgentParseError",
     "parse_definition",

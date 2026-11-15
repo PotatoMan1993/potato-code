@@ -1,6 +1,6 @@
 # PotatoCode 架构总览
 
-> 覆盖范围：main 分支 ch02–ch15 已交付能力。
+> 覆盖范围：main 分支 ch02–ch16 已交付能力。
 > 本文是 `docs/ch04/architecture.md`（七层架构，仅覆盖到 ch04）的全系统扩展版，后者作为历史记录保留。
 > 代码引用以 `文件:符号名` 为主，行号会随版本漂移，仅常量定义处标注。
 
@@ -26,6 +26,7 @@ PotatoCode 是一个用 Python 3.12+ / Textual / Rich 实现的终端 AI 编程�
 | ch13 | Skill 系统（skills 包：SOP 能力包 + LoadSkill / InstallSkill） | prompt 手敲 → 可复用可分发的 SOP 包 |
 | ch14 | Hook 生命周期挂钩（hook 包 + 权限匹配器四式扩展） | 显式触发 → 生命周期时刻自动动作 |
 | ch15 | SubAgent 机制（subagent/task 包 + Agent 工具 + 后台任务） | 单 Agent → 主从任务分发 |
+| ch16 | Worktree 隔离（worktree 包 + explicit cwd 工具改造 + /worktree 命令） | 共享工作目录 → 并行空间隔离 |
 
 ---
 
@@ -46,6 +47,7 @@ flowchart TB
         HOOK["hook<br/>生命周期挂钩：加载/分派/执行"]
         SUB["subagent<br/>Agent 角色：定义/解析/三层 Catalog"]
         TASK["task<br/>后台任务：Manager + 4 操控工具"]
+        WT["worktree<br/>Git Worktree 隔离：Manager/生命周期/清理"]
     end
 
     subgraph AGENT["agent（编排中枢，协议无关）"]
@@ -80,9 +82,11 @@ flowchart TB
     TUI --> SKILL & HOOK
     TUI --> MEM & PERM & SESS
     TUI --> SUB & TASK
+    TUI --> WT
     AGENT --> HOOK & SUBSYS
     AGENT --> CONV & PROMPT & LLM
     ATOOL --> SUB & TASK
+    ATOOL --> WT
     TASK -.-> AGENT
     CMD --> PROMPT & SKILL
     TOOL --> SKILL
@@ -102,9 +106,9 @@ flowchart TB
 
 1. **上层依赖下层、单向调用**。`llm` 是全项目的共享词汇表（`Message` / `ToolCall` / `ToolResult` / `ToolDefinition` / `Usage` / `StreamEvent` / `Provider` Protocol）——人人依赖它，它零依赖。
 2. **agent 层协议无关**：只认 `Provider` Protocol，不 import anthropic / openai SDK（`agent/__init__.py` 模块 docstring 明示）。ch13 的 skills 包需要构造临时 Agent，同样只在函数体内局部 import `agent`，避免反向依赖。
-3. **扩展面一律窄协议解耦**（ch12–ch15）：命令 handler 只认 `UI` Protocol（`command/ui.py`），App 经 `CommandMixin`（`tui/commands.py`）实现；fork skill 的宿主依赖走 `SkillHost` 窄协议（`skills/executor.py`）；hook 引擎允许为 None（未注入时全部 emit 为空操作）；ch15 的 AgentTool 只认 `SubAgentCatalog` / `TaskManagerLike` 两个结构化 Protocol，task 包对 agent 仅 TYPE_CHECKING 引用。skills / hook / command / subagent / task 五个包都不 import Textual、不反向依赖 tui。
+3. **扩展面一律窄协议解耦**（ch12–ch16）：命令 handler 只认 `UI` Protocol（`command/ui.py`），App 经 `CommandMixin`（`tui/commands.py`）实现；fork skill 的宿主依赖走 `SkillHost` 窄协议（`skills/executor.py`）；hook 引擎允许为 None（未注入时全部 emit 为空操作）；ch15 的 AgentTool 只认 `SubAgentCatalog` / `TaskManagerLike` 两个结构化 Protocol，task 包对 agent 仅 TYPE_CHECKING 引用；ch16 的 `/worktree` 命令只认 `WorktreeAccessor` Protocol（`command/ui.py`），TUI 侧以 `WorktreeAdapter`（`tui/worktree_adapter.py`）适配真实 Manager——command 包不 import worktree。skills / hook / command / subagent / task / worktree 六个包都不 import Textual、不反向依赖 tui。
 
-`cli.py` 是组装根（composition root）：加载配置 → 指令/记忆索引 → 会话上下文与日志 → 扫描两级 skill 目录并注册内置工具（含 LoadSkill / InstallSkill）+ MCP 工具 → **加载三层 Agent 角色目录（subagent.load_catalog）→ 构造 task.Manager 并注册 4 个 task 工具与 Agent 工具** → 权限引擎 → 加载两层 hooks.yaml → SessionRuntime → 启动 TUI（注入 skill / hook / task_mgr / subagent_catalog 全套；Agent 工具经 getter 回填主 Agent 与主对话）→ App 退出后兜底派发 SessionEnd。
+`cli.py` 是组装根（composition root）：加载配置 → 指令/记忆索引 → 会话上下文与日志 → 扫描两级 skill 目录并注册内置工具（含 LoadSkill / InstallSkill）+ MCP 工具 → **加载三层 Agent 角色目录（subagent.load_catalog）→ 构造 task.Manager 并注册 4 个 task 工具与 Agent 工具 → 构造 worktree.Manager（非 git 仓库根降级为 None，启动时后台 sweep_stale 清理过期临时 worktree）** → 权限引擎 → 加载两层 hooks.yaml → SessionRuntime → 启动 TUI（注入 skill / hook / task_mgr / subagent_catalog / worktree_mgr 全套；Agent 工具经 getter 回填主 Agent 与主对话）→ App 退出后兜底派发 SessionEnd。
 
 ---
 
@@ -388,6 +392,7 @@ Agent 类新增 6 个构造参数（主 Agent 全部走默认值，行为不变�
 - **2 个 Skill 桥接工具**（ch13）：`LoadSkill`（read-only，激活 skill）、`InstallSkill`（write 类，受权限约束）；二者在 cli 启动期、Agent 构造前注册，保证首轮请求即可见
 - **5 个 SubAgent 工具**（ch15）：`Agent`（分发子任务，见第十五章）+ `TaskList` / `TaskGet`（只读查询）/ `TaskStop` / `SendMessage`（操控后台任务，`task/tools.py`）；子 Agent 经工具过滤防线全部不可见
 - `filter.py`（ch15）：工具过滤多层防线常量（`ALL_AGENT_DISALLOWED_TOOLS` / `CUSTOM_AGENT_DISALLOWED_TOOLS` / `ASYNC_AGENT_ALLOWED_TOOLS`）与 `apply_agent_tool_filter` 五层顺序过滤（F30）、`build_sub_registry` 受限子注册中心
+- `ctx.py`（ch16）：explicit cwd 协程上下文——`with_cwd` / `cwd_from_ctx` / `resolve_path`（`ContextVar` 范式，与 `SUBAGENT_DEPTH` 同源）。6 个内置工具的相对路径 / bash 子进程 cwd 均经 `resolve_path` 解析：ctx cwd（worktree 注入）优先，否则进程 cwd；**工具 Schema 不变**（F19），prompt cache 不抖动
 - `exclude.py`：统一维护遍历排除规则（.git、node_modules 等，ch09）
 
 ---
@@ -402,6 +407,7 @@ Agent 类新增 6 个构造参数（主 Agent 全部走默认值，行为不变�
 - **CompletionMixin**（`tui/complete.py`）：斜杠命令补全菜单（见第六章）
 - **生命周期 hook 派发点**：on_mount 末尾 SessionStart；/clear 旧会话 SessionEnd + 新会话 SessionStart；/resume SessionResume；提交路径 UserPromptSubmit（可拦截）；on_mount 同时启动 ch15 的两个后台消费协程（task_mgr 已注入时）
 - **取消语义**：Ctrl+C 流式态取消本轮、空闲态退出；Esc 取消；取消经共享 `asyncio.Event`（turn_cancel）注入，Agent 在下个 await 点响应。前台子 Agent 被工具层取消时，AgentTool 会连带 cancel 子 Agent 任务（防孤儿跑动）
+- **explicit cwd 注入**（ch16）：App 持有 `worktree_mgr` 与 `active_cwd`（空 = 进程 cwd）；`/worktree enter` 经 `WorktreeAdapter` 回调写 active_cwd，启动时发现遗留 session 自动恢复（F32）；`StreamMixin._consume_agent_events` 每轮 Run 前用 `with_cwd(self._effective_cwd())` 包住——主 Agent 的工具调用以 active_cwd 为相对路径基准，全程不调 `os.chdir`
 
 ---
 
@@ -437,6 +443,8 @@ Agent 类新增 6 个构造参数（主 Agent 全部走默认值，行为不变�
 ├── memory/                            # 项目级笔记库 + MEMORY.md 索引
 ├── skills/                            # 项目级 skill 目录（<name>.md 或 <name>/SKILL.md）
 ├── agents/*.md                        # 项目级 Agent 角色定义（ch15，frontmatter+正文）
+├── worktrees/<flat_slug>/             # ch16 Worktree 隔离副本（已被 gitignore，不追踪）
+├── worktree_session.json              # ch16 当前 worktree 会话快照（原子写，null=无会话）
 ├── config.yaml                        # provider 配置（含密钥，已被 gitignore）
 ├── mcp_servers.yaml                   # MCP server 配置
 ├── hooks.yaml                         # 项目级 hook 规则
@@ -465,7 +473,7 @@ Agent 类新增 6 个构造参数（主 Agent 全部走默认值，行为不变�
 
 ### 15.1 角色定义与目录（subagent/）
 
-- **定义文件**：Markdown + YAML frontmatter（`name` / `description` 必填；`tools` 白名单 / `disallowedTools` 黑名单 / `model` / `maxTurns` / `permissionMode`（含子 Agent 专属 `dontAsk`）/ `background` 可选），正文即子 Agent system prompt（`subagent/parser.py: parse_definition`；未知 model/permissionMode 警告降级不阻断，必填缺失抛错）
+- **定义文件**：Markdown + YAML frontmatter（`name` / `description` 必填；`tools` 白名单 / `disallowedTools` 黑名单 / `model` / `maxTurns` / `permissionMode`（含子 Agent 专属 `dontAsk`）/ `background` / `isolation`（ch16：`worktree` = 独立 Git Worktree 副本，非法值警告回落空）可选），正文即子 Agent system prompt（`subagent/parser.py: parse_definition`；未知 model/permissionMode/isolation 警告降级不阻断，必填缺失抛错）
 - **三层 Catalog**（`subagent/catalog.py: load_catalog`）：内置（`subagent/builtin/*.md` 经 `importlib.resources` 随包发布，解析失败 fail-fast N4）→ 用户 `~/.potatocode/agents/` → 项目 `<root>/.potatocode/agents/`，同名高优先级覆盖；加载错误 stderr 跳过；插件级占位恒空（F8）
 - **内置 3 角色**：`general-purpose`（全工具）/ `Explore`（禁写、haiku）/ `Plan`（plan 模式、15 轮）
 
@@ -498,3 +506,37 @@ Agent 类新增 6 个构造参数（主 Agent 全部走默认值，行为不变�
 ### 15.7 本期边界
 
 不实现：ESC 手动切后台（task.md T27 简化：前台仅「超时自动切后台」，Ctrl+C 仍为取消）、`model` 别名切换 provider（`provider_override` 接口就位，AgentTool 暂沿用父 provider）、`TaskCreate`、插件级定义加载、后台任务跨会话持久化。
+
+---
+
+## 十六、Worktree 隔离（worktree/ + tool ctx + /worktree，ch16）
+
+从「同一时刻只有一份工作目录」到空间维度并行隔离：Git 分支只能做时间维度隔离（切换即覆盖），ch16 用 Git Worktree（Git 2.5+）让同一仓库同时挂多个工作目录、共享版本库、各占一个分支，为 SubAgent 并行与手动多任务补上文件系统这块拼图。
+
+### 16.1 worktree 包（worktree/）
+
+- **`slug.py`**：`validate_slug` 安全校验——非空、≤64 字符、按 `/` 切段后每段 `^[a-zA-Z0-9._-]+$` 且非 `.`/`..`、无连续与首末 `/`（防 LLM 输入路径遍历）；`flat_slug` 把 `/` 换 `+`（嵌套 slug 的目录名与分支名都压平，规避 Git 分支 D/F 冲突）
+- **`Manager`**（`manager.py`）：状态中枢——`repo_root` 校验（`git rev-parse --show-toplevel` 必须与 root 一致，否则抛错由 cli 降级为 None）、`active: dict[str, Worktree]`（asyncio.Lock 保护所有状态变更）、`current_session`。构造时从 `worktree_session.json` 恢复会话（指向目录已消失 / JSON 非法 → 警告清空）并**纯文件系统读**扫描 `worktree_dir` 还原 active（快速恢复路径，不调 git）
+- **创建**（`create.py`）：`git worktree add -B <branch> <wt_path> <base_ref>`（`-B` 重置残留孤儿分支）；目录已存在直接走快速恢复——读 `.git` 指针 + `HEAD` + refs 还原 SHA，毫秒级返回。创建后四类 best-effort 环境初始化（失败只 stderr 警告不中断）：A 复制 `.potatocode/config.yaml` / `settings.local.yaml`；B 检测 `.husky/` 或 `core.hooksPath` 写入 worktree git config（hooksPath 不自动继承）；C 软链 `node_modules` / `.venv` / `vendor`；D 按 `.worktreeinclude` glob 复制被忽略但运行需要的文件
+- **生命周期**（`lifecycle.py`）：`enter` 记录 `WorktreeSession`（original_cwd / 原分支 / 原 HEAD / session_id）并原子持久化，**不调 os.chdir**；`exit`/`remove` 是全项目唯一 `os.chdir` 的位置（兜底切回，防 Bash 残留）；`action=REMOVE` 且未显式 discard 时经 `_has_worktree_changes`（status 非空或 base..HEAD 有新 commit 即拒绝；git 本身出错 fail-closed 返回 True）抛 `WorktreeHasChangesError`；删除流程 `worktree remove --force` → `sleep(0.1)`（git lockfile 竞态经验值）→ `branch -D`。`auto_cleanup`：manual=True 恒保留，无变更删除、有变更保留并报告路径/分支供主 Agent review
+- **过期清理**（`sweep.py`）：`sweep_stale(cutoff)` 三层过滤——① 目录名匹配 `agent-a[0-9a-f]{7}`（SubAgent 临时命名，手动的绝不碰）；② mtime 早于 cutoff 且非当前 session；③ fail-closed 变更检查（未提交修改 / `rev-list HEAD --not --remotes` 有未推送 commit 都保留）。cli 启动时 `asyncio.create_task` 后台跑一次（cutoff=24h），不阻塞启动
+- **`session.py`**：`WorktreeSession` dataclass + JSON 原子持久化（先写 `.tmp` 再 `os.replace`；None 写字面量 `null`——退出时清空文件而非删文件，下次启动不误恢复）
+
+### 16.2 explicit cwd 与工具改造（tool/ctx.py）
+
+cwd 作为**随协程传递的值**而非进程状态：`ContextVar` + `with_cwd` 上下文管理器（与 `SUBAGENT_DEPTH` 同范式）。6 个内置工具（read_file / write_file / edit_file / glob / grep / bash）全部经 `resolve_path` 解析——绝对路径原样、相对路径以 ctx cwd（优先）或进程 cwd 拼接、bash 子进程直接 `cwd=resolve_path("")`。以绝对路径为 key 的缓存（如 ch08 文件读缓存）天然按目录隔离，进/出 worktree 无需清缓存。工具 Schema 与列表对模型完全不变（F19），prompt cache 不抖动。
+
+### 16.3 SubAgent 集成（agent/agent_worktree.py + agent_tool.py）
+
+`Definition.isolation: str`（`""` / `"worktree"`，非法值警告回落空，不破坏既有定义）。AgentTool 检测 `isolation == "worktree"` 后走 `_execute_with_worktree`：`random_agent_name()`（`agent-a<7hex>`，规避同类型并发冲突）→ `create(name, "HEAD", manual=False)` → `build_worktree_notice`（`<worktree-context>` 提示块：告知父目录、要求绝对路径翻译与编辑前重读）拼到任务文本前 → `with_cwd(wt.path)` 包住 `run_to_completion` → finally `auto_cleanup`（无论成败），kept 时把 `[Worktree 保留: <path>，分支 <branch>]` 追加进 tool_result。本期最小实现：**isolation:worktree 强制前台同步**（忽略 background），worktree 创建与清理随工具调用收尾，不留后台悬挂。
+
+### 16.4 /worktree 命令与 TUI 适配
+
+- **`command/builtin_worktree.py`**：`/worktree create <slug> | list | enter <slug> | exit [--remove] [--discard] | remove <slug> [--discard]`，KindLocal 不进对话历史；只认 `WorktreeAccessor` Protocol（`command/ui.py`），accessor 为 None（非 git 仓库 / 管理器降级）时报「功能未启用」。worktree 包的中文错误（slug 非法 / 变更保护拒绝）向上抛，由 dispatcher 统一按错误样式展示
+- **`tui/worktree_adapter.py`**：`WorktreeAdapter` 把 `worktree.Manager` 适配成 `WorktreeAccessor`；`enter` 成功后经回调把路径写回 `App.active_cwd`，`exit`/remove 清空
+- **App 侧**：`active_cwd` 启动时从遗留 session 恢复（`--resume` 场景同理，Manager 构造内统一处理）；每轮 Run 经 `with_cwd(_effective_cwd())` 注入（见十一章）
+- **手动创建的 worktree `manual=True`**：不参与 auto_cleanup 与 sweep_stale，完全由用户经 /worktree 管理
+
+### 16.5 本期边界
+
+不做：worktree 间合并策略（交给上层 git merge/cherry-pick）、跨目录代码同步与文件 watcher、多 Agent 并行编排 / Agent Team（下一章）、Windows symlink 保证（失败即跳过）、跨 potatocode 进程实例共享 worktree session（同一仓库同时只支持一个实例操作）。

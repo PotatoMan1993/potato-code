@@ -18,6 +18,7 @@ from textual.widgets import RichLog, Static
 from ..agent import NOTICE_CANCELLED, Agent, ApprovalRequest, Mode, Phase, ToolEvent
 from ..permission import outcome_for_index
 from ..permission.engine import Engine
+from ..tool.ctx import with_cwd
 from .view import (
     SessionState,
     ToolDisplay,
@@ -71,7 +72,18 @@ class StreamMixin:
 
         def ensure_agent(self) -> Agent | None: ...
 
+        def _effective_cwd(self) -> str: ...
+
     async def _consume_agent_events(self) -> None:
+        """本轮事件消费入口：先把显式 cwd 注入 ctx，再进入事件循环（ch16 F18）。
+
+        主 Agent 的工具调用以 `_effective_cwd()`（/worktree enter 设置的
+        active_cwd，或进程 cwd）为相对路径基准；不调 os.chdir（G6/N4）。
+        """
+        with with_cwd(self._effective_cwd()):
+            await self._consume_agent_events_inner()
+
+    async def _consume_agent_events_inner(self) -> None:
         """消费 agent 事件流：文本进动态区，工具行/结果摘要/提示进 scrollback。
 
         分派顺序：approval → err → tool → usage → notice → iter → done → text（F3/F6）。

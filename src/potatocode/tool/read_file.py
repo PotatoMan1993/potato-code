@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import READ_MAX_CHARS, READ_MAX_LINES, Result, _parse_args, _truncate
+from .ctx import resolve_path
 
 
 class ReadFileTool:
@@ -45,7 +46,8 @@ class ReadFileTool:
         if not path:
             return Result(content="缺少参数 path", is_error=True)
 
-        p = Path(path)
+        # ch16：相对路径以 ctx cwd（worktree 注入）为基准解析（F17）
+        p = Path(resolve_path(str(path)))
         try:
             if p.is_dir():
                 return Result(content=f"路径是目录，无法读取: {path}", is_error=True)

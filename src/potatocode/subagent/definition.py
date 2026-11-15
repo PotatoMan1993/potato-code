@@ -43,6 +43,7 @@ class Definition:
     permission_mode: Mode = Mode.DEFAULT  # 子 Agent 启动权限模式（F4）；dontAsk 单独走 dont_ask
     dont_ask: bool = False  # 子 Agent 专属：规则未命中的 Ask 一律自动放行（F4/F12-②）
     background: bool = False  # True 时 Agent 工具忽略 run_in_background、强制后台（F4）
+    isolation: str = ""  # 文件系统隔离："" 无隔离 / "worktree" 独立 Git Worktree 副本（ch16 F20）
     system_prompt: str = ""  # 正文全文（子 Agent 系统提示）；空 = 继承主系统提示
     file_path: str = ""  # 定义文件路径（builtin 来源为 "builtin:<name>"，调试用）
     source: Source = Source.BUILTIN  # 定义来源（同名覆盖判定 F6）

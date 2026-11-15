@@ -6,6 +6,7 @@ import asyncio
 from pathlib import Path
 
 from . import GLOB_MAX_RESULTS, Result, _parse_args
+from .ctx import resolve_path
 from .exclude import is_excluded
 
 
@@ -42,7 +43,8 @@ class GlobTool:
         if not isinstance(pattern, str):
             return Result(content="参数 pattern 应为字符串", is_error=True)
 
-        root = Path(data.get("path") or ".")
+        # ch16：起始目录以 ctx cwd（worktree 注入）为基准解析；空 = ctx cwd 本身（F17）
+        root = Path(resolve_path(str(data.get("path") or "")))
         matches: list[str] = []
         try:
             for i, p in enumerate(root.glob(pattern)):

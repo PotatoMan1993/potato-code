@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import (
@@ -22,6 +22,7 @@ from . import (
     session,
     subagent,
     task,
+    worktree,
 )
 from .agent import new_runtime
 from .agent.agent_tool import AgentTool
@@ -107,12 +108,28 @@ async def _run(root: str, ses_ctx: SessionContext) -> int:
     # （TaskList / TaskGet / TaskStop / SendMessage / Agent），注册进同一 Registry
     subagent_catalog = subagent.load_catalog(root)
     task_mgr = task.Manager()
+    # ch16 Worktree 隔离：非 git 仓库根 / 初始化失败时降级为 None（不阻断启动，F5）
+    try:
+        worktree_mgr = worktree.Manager(root)
+    except Exception as exc:
+        logger.warning("Worktree 管理器降级: %s", exc)
+        print(f"Worktree 管理器降级: {exc}", file=sys.stderr)
+        worktree_mgr = None
+    else:
+        # 启动时后台跑一次过期临时 worktree 清理，不阻塞启动（F34）
+        sweep_task = asyncio.create_task(
+            worktree_mgr.sweep_stale(datetime.now() - timedelta(hours=24))
+        )
+        sweep_task.add_done_callback(_log_cleanup)
     registry.register(task.TaskListTool(task_mgr))
     registry.register(task.TaskGetTool(task_mgr))
     registry.register(task.TaskStopTool(task_mgr))
     registry.register(task.SendMessageTool(task_mgr))
     agent_tool = AgentTool(
-        subagent_catalog, task_mgr, bg_enabled=cfg.effective_enable_subagent_background()
+        subagent_catalog,
+        task_mgr,
+        bg_enabled=cfg.effective_enable_subagent_background(),
+        worktree_mgr=worktree_mgr,
     )
     registry.register(agent_tool)
     logger.info(
@@ -152,6 +169,7 @@ async def _run(root: str, ses_ctx: SessionContext) -> int:
             hook_engine=hook_engine,
             task_mgr=task_mgr,
             subagent_catalog=subagent_catalog,
+            worktree_mgr=worktree_mgr,
         )
         # ch15：Agent 工具的 parent 经 getter 回填——主 Agent 在 provider 选定后才构造
         # （getter 保证换 provider 重建后引用依然有效）；Fork 路径经 conv getter 克隆主对话

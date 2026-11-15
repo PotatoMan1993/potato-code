@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from . import GREP_MAX_RESULTS, Result, _parse_args
+from .ctx import resolve_path
 from .exclude import is_excluded
 
 # 单行超过该长度视为"超长行"，不再完整搜索，避免读爆内存/假无命中（plan 决策）
@@ -100,7 +101,8 @@ class GrepTool:
         except re.error as e:
             return Result(content=f"正则非法: {e}", is_error=True)
 
-        root = Path(data.get("path") or ".")
+        # ch16：起始目录以 ctx cwd（worktree 注入）为基准解析；空 = ctx cwd 本身（F17）
+        root = Path(resolve_path(str(data.get("path") or "")))
         glob_pat = data.get("glob") or "*"
         hits: list[str] = []
         try:

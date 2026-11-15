@@ -48,6 +48,7 @@ def test_definition_fields() -> None:
         "permission_mode",
         "dont_ask",
         "background",
+        "isolation",
         "system_prompt",
         "file_path",
         "source",
@@ -182,3 +183,36 @@ def test_parse_file_reads_disk(tmp_path: Path) -> None:
 def test_parse_file_missing_raises(tmp_path: Path) -> None:
     with pytest.raises(AgentParseError, match="读取定义文件失败"):
         parse_file(tmp_path / "nope.md", Source.USER)
+
+
+def test_isolation_worktree_parsed() -> None:
+    """isolation: worktree 正确解析（ch16 T10/F20）。"""
+    definition = parse_definition(
+        _md("---\nname: wt\ndescription: d\nisolation: worktree\n---\nbody"),
+        "t:wt.md",
+        Source.PROJECT,
+    )
+    assert definition.isolation == "worktree"
+
+
+def test_isolation_default_empty() -> None:
+    """未写 isolation 字段时默认空串（不破坏既有定义，G14）。"""
+    definition = parse_definition(
+        _md("---\nname: plain\ndescription: d\n---\nbody"),
+        "t:plain.md",
+        Source.PROJECT,
+    )
+    assert definition.isolation == ""
+
+
+def test_isolation_invalid_warns_and_falls_back(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """非法 isolation 值 stderr 警告并回落 ""（F20）。"""
+    definition = parse_definition(
+        _md("---\nname: bad\ndescription: d\nisolation: gibberish\n---\nbody"),
+        "t:bad.md",
+        Source.USER,
+    )
+    assert definition.isolation == ""
+    assert "unknown isolation" in capsys.readouterr().err

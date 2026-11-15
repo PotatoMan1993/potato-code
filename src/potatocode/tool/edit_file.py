@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import Result, _parse_args
+from .ctx import resolve_path
 
 
 class EditFileTool:
@@ -51,7 +52,8 @@ class EditFileTool:
         if not isinstance(old, str) or not isinstance(new, str):
             return Result(content="参数 old_string/new_string 应为字符串", is_error=True)
 
-        p = Path(path)
+        # ch16：相对路径以 ctx cwd（worktree 注入）为基准解析（F17）
+        p = Path(resolve_path(str(path)))
         try:
             content = p.read_text(encoding="utf-8", errors="replace")
         except FileNotFoundError:

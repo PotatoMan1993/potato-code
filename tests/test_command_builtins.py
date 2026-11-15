@@ -18,7 +18,7 @@ from potatocode.command.ui import UI
 from potatocode.permission import Mode
 from potatocode.prompt import EXECUTE_DIRECTIVE
 
-# 13 条内置命令的固定名单（G1/ch14 /hooks），按字典序
+# 14 条内置命令的固定名单（G1/ch14 /hooks/ch16 /worktree），按字典序
 BUILTIN_NAMES = [
     "clear",
     "compact",
@@ -33,6 +33,7 @@ BUILTIN_NAMES = [
     "review",
     "session",
     "status",
+    "worktree",
 ]
 
 # 各命令的 Kind（F8）
@@ -50,6 +51,7 @@ EXPECTED_KINDS: dict[str, Kind] = {
     "review": Kind.PROMPT,
     "session": Kind.LOCAL,
     "status": Kind.LOCAL,
+    "worktree": Kind.LOCAL,
 }
 
 
@@ -292,3 +294,147 @@ async def test_hidden_command_dispatchable_but_invisible():
     assert reg.lookup("zz_hidden") is not None
     assert all(c.name != "zz_hidden" for c in reg.visible())
     assert all(c.name != "zz_hidden" for c in reg.prefix_match("/zz"))
+
+
+# ────────── /worktree 命令（ch16 T13/F24-F29） ──────────
+
+
+class StubAccessor:
+    """WorktreeAccessor 桩：记录调用并返回固定值。"""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+
+    async def create(self, name: str) -> tuple[str, str]:
+        self.calls.append(("create", name))
+        return f"/wt/{name}", f"worktree-{name}"
+
+    def list(self) -> list:
+        from potatocode.command.ui import WorktreeSummary
+
+        return [
+            WorktreeSummary(
+                name="alice",
+                path="/wt/alice",
+                branch="worktree-alice",
+                active=True,
+                manual=True,
+            )
+        ]
+
+    async def enter(self, name: str) -> str:
+        self.calls.append(("enter", name))
+        return f"/wt/{name}"
+
+    async def exit(self, action: str, discard: bool) -> bool:
+        self.calls.append(("exit", action, discard))
+        return action == "remove"
+
+    async def remove(self, name: str, discard: bool) -> None:
+        self.calls.append(("remove", name, discard))
+
+
+class WorktreeUI(RecordingUI):
+    """带 worktree_accessor 的 UI 桩。"""
+
+    def __init__(self, accessor: StubAccessor | None) -> None:
+        super().__init__()
+        self._accessor = accessor
+
+    def worktree_accessor(self):
+        return self._accessor
+
+
+from potatocode.command.builtin_worktree import handle_worktree  # noqa: E402
+
+
+async def test_worktree_registered_and_lookup_hits():
+    """/worktree 已注册且 lookup 命中（AC17 前置）。"""
+    reg = _registry()
+    cmd = reg.lookup("worktree")
+    assert cmd is not None
+    assert cmd.accepts_args is True
+    assert cmd.args_handler is handle_worktree
+    assert cmd.name == "worktree"
+
+
+async def test_handle_worktree_create():
+    accessor = StubAccessor()
+    ui = WorktreeUI(accessor)
+    await handle_worktree(ui, "create demo-feature")
+    assert accessor.calls == [("create", "demo-feature")]
+    assert "Worktree 已创建: /wt/demo-feature (分支 worktree-demo-feature)" in ui.prints[0]
+
+
+async def test_handle_worktree_list():
+    ui = WorktreeUI(StubAccessor())
+    await handle_worktree(ui, "list")
+    text = ui.prints[0]
+    assert "alice" in text
+    assert "worktree-alice" in text
+    assert "active" in text
+    assert "manual" in text
+
+
+async def test_handle_worktree_enter():
+    accessor = StubAccessor()
+    ui = WorktreeUI(accessor)
+    await handle_worktree(ui, "enter alice")
+    assert accessor.calls == [("enter", "alice")]
+    assert "已进入 alice" in ui.prints[0]
+
+
+async def test_handle_worktree_exit_flags():
+    accessor = StubAccessor()
+    ui = WorktreeUI(accessor)
+    await handle_worktree(ui, "exit --remove --discard")
+    assert accessor.calls == [("exit", "remove", True)]
+
+
+async def test_handle_worktree_exit_keep():
+    accessor = StubAccessor()
+    ui = WorktreeUI(accessor)
+    await handle_worktree(ui, "exit")
+    assert accessor.calls == [("exit", "keep", False)]
+
+
+async def test_handle_worktree_remove():
+    accessor = StubAccessor()
+    ui = WorktreeUI(accessor)
+    await handle_worktree(ui, "remove alice --discard")
+    assert accessor.calls == [("remove", "alice", True)]
+
+
+async def test_handle_worktree_no_accessor_errors():
+    """worktree 功能未启用（accessor=None）时报错不抛异常。"""
+    ui = WorktreeUI(None)
+    await handle_worktree(ui, "list")
+    assert len(ui.errors) == 1
+    assert "未启用" in ui.errors[0]
+
+
+async def test_handle_worktree_unknown_subcommand():
+    ui = WorktreeUI(StubAccessor())
+    await handle_worktree(ui, "frobnicate")
+    assert len(ui.errors) == 1
+    assert "未知子命令" in ui.errors[0]
+
+
+async def test_handle_worktree_empty_shows_usage():
+    ui = WorktreeUI(StubAccessor())
+    await handle_worktree(ui, "")
+    assert "用法" in ui.prints[0]
+
+
+async def test_handle_worktree_propagates_protection_error():
+    """变更保护异常（WorktreeHasChangesError）向上抛，由 dispatcher 统一展示（G8）。"""
+
+    class DenyingAccessor(StubAccessor):
+        async def exit(self, action: str, discard: bool) -> bool:
+            from potatocode.worktree import WorktreeHasChangesError
+
+            raise WorktreeHasChangesError("worktree 有未提交修改或新增 commit，拒绝删除")
+
+    ui = WorktreeUI(DenyingAccessor())
+    with pytest.raises(Exception, match="拒绝删除"):
+        await handle_worktree(ui, "exit --remove")

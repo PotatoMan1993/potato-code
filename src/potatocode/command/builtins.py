@@ -14,6 +14,7 @@ from .builtin_local import (
 )
 from .builtin_prompt import handle_do, handle_review
 from .builtin_ui import handle_clear, handle_compact, handle_exit, handle_plan, handle_resume
+from .builtin_worktree import handle_worktree, worktree_usage_fallback
 from .command import Command, Kind
 from .registry import Registry
 
@@ -125,5 +126,16 @@ def register_builtins(reg: Registry) -> None:
             description="查看当前状态概览",
             kind=Kind.LOCAL,
             handler=handle_status,
+        )
+    )
+    # ch16 T13：/worktree 管理 worktree（KindLocal、接受参数，F24-F29）
+    reg.register(
+        Command(
+            name="worktree",
+            description="管理 worktree：create | list | enter | exit | remove",
+            kind=Kind.LOCAL,
+            handler=worktree_usage_fallback,
+            accepts_args=True,
+            args_handler=handle_worktree,
         )
     )

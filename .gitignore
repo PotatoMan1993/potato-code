@@ -29,3 +29,7 @@ api_keys.txt
 # 流程梳理文档
 agent_runtime_architecture.md
 agent_runtime_cheatsheet.md
+
+# ch16: Worktree 隔离副本（仅供 SubAgent 与手动管理使用）
+.potatocode/worktrees/
+.potatocode/worktree_session.json

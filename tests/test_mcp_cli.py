@@ -77,6 +77,7 @@ async def test_amain_registers_mcp_tools_and_closes_manager(monkeypatch):
             hook_engine=None,  # ch14：cli 装配注入 hook 引擎
             task_mgr=None,  # ch15：cli 装配注入后台任务管理器与角色目录
             subagent_catalog=None,
+            worktree_mgr=None,  # ch16：cli 装配注入 worktree 管理器
         ):
             observed["providers"] = providers
             observed["definitions"] = registry.definitions()

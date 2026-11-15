@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 
 from . import BASH_MAX_CHARS, BASH_MAX_LINES, Result, _parse_args, _truncate
+from .ctx import resolve_path
 
 
 class BashTool:
@@ -46,8 +47,10 @@ class BashTool:
         if not isinstance(cmd, str):
             return Result(content="参数 command 应为字符串", is_error=True)
 
+        # ch16：子进程 cwd 用 ctx cwd（worktree 注入）；未注入时空串解析为进程 cwd（F17）
         proc = await asyncio.create_subprocess_shell(
             cmd,
+            cwd=resolve_path(""),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
