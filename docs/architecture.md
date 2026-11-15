@@ -41,7 +41,7 @@ flowchart TB
         CMENU["CompletionMixin<br/>斜杠补全菜单"]
     end
 
-    subgraph EXT["扩展面（ch12–ch15）"]
+    subgraph EXT["扩展面（ch12–ch16）"]
         CMD["command<br/>命令注册中心 + UI Protocol"]
         SKILL["skills<br/>SOP 能力包：解析/加载/执行/安装"]
         HOOK["hook<br/>生命周期挂钩：加载/分派/执行"]
@@ -312,7 +312,7 @@ Agent 类新增 6 个构造参数（主 Agent 全部走默认值，行为不变�
 - **分发**（`command/dispatch.py: parse_with_args`）：`/` 开头走命令路径；参数尾巴只有命令声明 accepts_args 才消费，否则按未命中；未命中输出「输入 /help 查看可用命令」引导；大小写不敏感
 - **桥接与守护**（`tui/commands.py: CommandMixin.dispatch_slash`）：UI / PROMPT 类命令仅 IDLE 态可执行（`/exit` 例外）；handler 异常捕获后以错误样式输出，不打断 TUI
 - **UI Protocol**（`command/ui.py`）：handler 操作界面的唯一通道——输出（println / error）、权限模式读写、`inject_and_send` 提示词注入、只读查询（token / 模型 / 工具数 / 记忆文件 / 会话路径）、影响界面动作（quit / force_compact / open_resume_menu / clear_and_new_session）、hook 查询、skill 支持；附 `NopUI` 测试桩
-- **命令清单**：13 条内置（ch12 的 clear / compact / do / exit / help / memory / permission / plan / resume / review / session / status + ch14 的 hooks，`command/builtins.py`）+ `/skill` 管理命令（ch13，accepts_args：list / info \<name\> / reload）+ **每个 skill 一条同名斜杠命令**（描述前缀 `[skill] `；inline 注册为 PROMPT、fork 注册为 UI；与内置命令同名时 skill 覆盖——unregister 后重注册，reload 幂等重建）
+- **命令清单**：14 条内置（ch12 的 clear / compact / do / exit / help / memory / permission / plan / resume / review / session / status + ch14 的 hooks + ch16 的 worktree，`command/builtins.py`）+ `/skill` 管理命令（ch13，accepts_args：list / info \<name\> / reload）+ `/worktree` 管理命令（ch16，accepts_args：create / list / enter / exit / remove，见 16.4）+ **每个 skill 一条同名斜杠命令**（描述前缀 `[skill] `；inline 注册为 PROMPT、fork 注册为 UI；与内置命令同名时 skill 覆盖——unregister 后重注册，reload 幂等重建）
 - **补全菜单**（`tui/complete.py: CompletionMenu`）：输入以 `/` 开头即激活，按 `prefix_match` 实时过滤候选；↑↓ / Tab / 回车 / ESC 全键位、8 行滚动窗口、零匹配显示占位提示；任何提交先关菜单
 
 ---
@@ -462,7 +462,7 @@ Agent 类新增 6 个构造参数（主 Agent 全部走默认值，行为不变�
 2. **结构化结果，不抛异常**：工具层恒返 `Result`；权限拒绝恒为可回灌的 Decision；LLM 超长异常统一包装为 `PromptTooLongError` 供压缩层处理。
 3. **缓存前缀稳定**：系统提示模块化排序、第 1 层压缩的替换决策冻结、环境段与 reminder 走独立通道、hook 注入只进消息——一切设计向「稳定内容逐字节复用 prompt cache」看齐。
 4. **历史合法性不变量**：任何路径（取消 / 出错 / 上限）退出循环后，对话历史必须保持 tool_call/tool_result 配对与角色交替；fork 结果回流也要等回合收尾再补写。
-5. **扩展面窄协议化**：命令 handler 只认 `UI` Protocol、fork skill 只认 `SkillHost`、hook 引擎可空注入——扩展子系统不反向依赖 TUI、不 import Textual，测试可换 `NopUI` / 空引擎。
+5. **扩展面窄协议化**：命令 handler 只认 `UI` Protocol、fork skill 只认 `SkillHost`、hook 引擎可空注入、`/worktree` 只认 `WorktreeAccessor`——扩展子系统不反向依赖 TUI、不 import Textual，测试可换 `NopUI` / 空引擎 / stub accessor。
 6. **文档与代码同源**：docstring 密集引用 spec 编号（F2 / F6 / F35…），对应 `docs/chXX/spec.md`；本章架构文档是 ch04 版的全系统扩展。
 
 ---
