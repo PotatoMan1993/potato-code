@@ -25,3 +25,7 @@ api_keys.txt
 
 # 本地 skill 目录（ch13 测试副产物；项目要分发的 skill 可自行调整此规则）
 # .potatocode/skills/
+
+# 流程梳理文档
+agent_runtime_architecture.md
+agent_runtime_cheatsheet.md

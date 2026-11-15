@@ -170,7 +170,7 @@ uv run pytest
 
 | 文件 | 用途 |
 |---|---|
-| `.potatocode/config.yaml` | provider、模型、上下文窗口；模板见 `config.yaml.example` |
+| `.potatocode/config.yaml`<br>`~/.potatocode/config.yaml`| provider、模型、上下文窗口，项目级优先；模板见 `config.yaml.example` |
 | `.potatocode/settings.yaml`<br>`.potatocode/settings.local.yaml`<br>`~/.potatocode/settings.yaml` | 权限规则，三级合并；「永久允许」自动写入本地级 |
 | `.potatocode/hooks.yaml`<br>`~/.potatocode/hooks.yaml` | 生命周期 Hook，两层叠加 |
 | `.potatocode/mcp_servers.yaml`<br>`~/.potatocode/mcp_servers.yaml` | MCP server；`${VAR}` 从环境变量展开 |

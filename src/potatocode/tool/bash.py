@@ -33,8 +33,9 @@ class BashTool:
             "type": "object",
             "properties": {
                 "command": {"type": "string", "description": "要执行的 shell 命令"},
+                "purpose": {"type": "string", "description": "简要描述执行shell命令的目的，不超过30字"}
             },
-            "required": ["command"],
+            "required": ["command", "purpose"],
         }
 
     async def execute(self, args: str) -> Result:
