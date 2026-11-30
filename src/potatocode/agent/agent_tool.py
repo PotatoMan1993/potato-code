@@ -26,7 +26,7 @@ from ..tool import Result
 from . import AUTO_BACKGROUND_SECONDS, Agent, ApprovalRequest, Event, Phase
 from .agent_worktree import _execute_with_worktree
 from .fork import build_forked_messages
-from .runtime import new_sub_runtime
+from .runtime import new_sub_runtime, new_sub_runtime_fork
 from .subagent_context import SUBAGENT_DEPTH
 
 if TYPE_CHECKING:
@@ -239,7 +239,7 @@ class AgentTool:
                 is_error=True,
             )
 
-        sub_agent, sub_conv = self._build_sub_agent(parent, definition, parsed)
+        sub_agent, sub_conv = self._build_sub_agent_and_conv(parent, definition, parsed)
         if sub_agent is None:
             return Result(content="Fork 路径需要主对话，但当前不可达", is_error=True)
         # Fork 的任务文本已随 Boilerplate 装填进子对话首条 user 消息（F22），置空避免重复
@@ -273,7 +273,7 @@ class AgentTool:
 
     # ────────────────────────── 内部 ──────────────────────────
 
-    def _build_sub_agent(
+    def _build_sub_agent_and_conv(
         self, parent: Agent, definition: Definition, parsed: AgentArgs
     ) -> tuple[Agent | None, Conversation]:
         """构造子 Agent 与子对话（F30 过滤 + F22 Fork 装填）；主对话不可达时返回 (None, _)。"""
@@ -292,8 +292,8 @@ class AgentTool:
             )
         )
         if definition.is_fork() and "Agent" in parent.registry.names():
-            # F24-①/F22：Fork 子 Agent 的工具列表保留 Agent 工具（保 prompt cache 一致性，
-            # 供模型尝试后收到结构化拒绝）——绕过后台白名单对元工具的剔除；
+            # F24-①/F22：Fork 子 Agent 的工具列表保留 Agent 工具（尽可能保 prompt cache
+            # 一致性，供模型尝试后收到结构化拒绝）——绕过后台白名单对元工具的剔除；
             # 调用时由深度标记拦截（AC5）
             allowed = [*allowed, "Agent"]
         sub_registry = build_sub_registry(parent.registry, allowed)
@@ -306,13 +306,16 @@ class AgentTool:
             sub_conv = Conversation.from_messages(
                 build_forked_messages(parent_conv.messages(), parsed.prompt)
             )
+            sub_session_runtime = new_sub_runtime_fork(parent.runtime)
+        else:
+            sub_session_runtime = new_sub_runtime(parent.runtime)
 
         sub_agent = Agent(
             parent.provider,
             sub_registry,
             parent.engine,
             parent.version,
-            runtime=new_sub_runtime(parent.runtime),
+            runtime=sub_session_runtime,
             hook_engine=parent.hook_engine,
             system_prompt=definition.system_prompt or None,  # 空 = 继承主系统提示（N2）
             max_turns=definition.max_turns,

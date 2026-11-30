@@ -138,6 +138,11 @@ async def test_fork_forced_background_and_conv_setup(tmp_path: Path) -> None:
     assert msgs[-1].role == "assistant"
     # AC5：Fork 子 Agent 工具列表仍保留 Agent 工具（调用被深度标记拦截）
     assert "Agent" in task.sub_agent.registry.names()
+    # Fork 克隆了父历史：替换账本与文件追踪必须与父共享，熔断器独立（F11/N3）
+    sub_runtime = task.sub_agent.runtime
+    assert sub_runtime.replacement is parent.runtime.replacement
+    assert sub_runtime.recovery is parent.runtime.recovery
+    assert sub_runtime.auto_tracking is not parent.runtime.auto_tracking
 
 
 async def test_nested_call_blocked_by_depth(tmp_path: Path) -> None:

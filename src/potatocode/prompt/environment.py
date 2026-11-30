@@ -14,6 +14,11 @@ from datetime import date
 # git 状态外调的超时上限（N4：快速且有界，不阻塞请求发起）
 _GIT_TIMEOUT: float = 2.0
 
+# git 状态只区分「干净 / 有改动」两档，不报具体文件数：会话过程中数量随时会变，
+# 写死数字会让环境块在 prompt cache 里逐轮失效，也容易误导模型
+GIT_STATUS_CLEAN = "干净"
+GIT_STATUS_DIRTY = "'git status --porcelain' 显示有文件改动"
+
 
 @dataclass
 class Environment:
@@ -66,8 +71,8 @@ def _collect_git_status() -> str:
         return ""
     out = proc.stdout.decode("utf-8", errors="replace").strip()
     if not out:
-        return "干净"
-    return f"{len(out.splitlines())} 个文件改动"
+        return GIT_STATUS_CLEAN
+    return GIT_STATUS_DIRTY
 
 
 def gather_environment(version: str, model: str) -> Environment:
@@ -80,8 +85,8 @@ def gather_environment(version: str, model: str) -> Environment:
     return Environment(
         working_dir=working_dir,
         platform=sys.platform,
-        date=date.today().isoformat(),
-        git_status=_collect_git_status(),
+        date=date.today().isoformat(),  # TODO 在单会话过程中可能会变
+        git_status=_collect_git_status(),  # TODO 在单会话过程中很可能会变
         version=version,
         model=model,
     )

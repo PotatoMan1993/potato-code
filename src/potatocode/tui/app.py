@@ -95,7 +95,7 @@ class ChatTextArea(TextArea):
         app = self.app
         if isinstance(app, PotatoCodeApp):
             if app.state is SessionState.APPROVING:
-                # 人在回路菜单键：↑↓/回车/数字键/y/n 都交给 update_approving 分派
+                # 人在回路菜单键：↑↓/数字键移光标，回车提交，都交给 update_approving 分派
                 app.update_approving(event.key)
                 event.stop()
                 event.prevent_default()
@@ -473,7 +473,7 @@ class PotatoCodeApp(CompletionMixin, CommandMixin, TasksMixin, StreamMixin, App)
         }
 
     async def _dispatch_session_start(self) -> None:
-        """SessionStart：启动 / /clear 新会话后派发；注入 prompt 进 reminder 队列（F9/F33）。"""
+        """SessionStart：启动 或 /clear 新会话后派发；注入 prompt 进 reminder 队列（F9/F33）。"""
         if self.hook_engine is None:
             return
         result = await self.hook_engine.dispatch(

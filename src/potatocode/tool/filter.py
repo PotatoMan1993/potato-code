@@ -32,11 +32,8 @@ ASYNC_AGENT_ALLOWED_TOOLS: list[str] = [
 ]
 
 
-def is_mcp_or_skill(name: str) -> bool:
+def is_mcp_tool(name: str) -> bool:
     """按命名约定识别动态注册的工具：MCP 工具以 `mcp__` 起头（F28）。
-
-    Skill 桥接工具（LoadSkill / InstallSkill）已显式列入后台白名单，此处只判
-    MCP 前缀；skill 斜杠命令本期不注册为独立工具，无需识别。
     """
     return name.startswith("mcp__")
 
@@ -59,7 +56,7 @@ def apply_agent_tool_filter(p: FilterParams) -> list[str]:
         allowed = [name for name in allowed if name not in CUSTOM_AGENT_DISALLOWED_TOOLS]
     if p.background:
         background_set = set(ASYNC_AGENT_ALLOWED_TOOLS)
-        allowed = [name for name in allowed if name in background_set or is_mcp_or_skill(name)]
+        allowed = [name for name in allowed if name in background_set or is_mcp_tool(name)]
     if p.disallowed:
         disallowed = set(p.disallowed)
         allowed = [name for name in allowed if name not in disallowed]
@@ -88,5 +85,5 @@ __all__ = [
     "FilterParams",
     "apply_agent_tool_filter",
     "build_sub_registry",
-    "is_mcp_or_skill",
+    "is_mcp_tool",
 ]

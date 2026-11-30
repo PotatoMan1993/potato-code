@@ -9,6 +9,7 @@ Manager / Worktree 造成循环导入）。
 from __future__ import annotations
 
 import asyncio
+import logging
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -16,6 +17,8 @@ from datetime import datetime
 from pathlib import Path
 
 from .session import WorktreeSession, clear_session, load_session_or_clear
+
+logger = logging.getLogger(__name__)
 
 # 创建后设置 C 默认软链的大目录（G4-C）
 DEFAULT_SYMLINK_DIRS = ["node_modules", ".venv", "vendor"]
@@ -47,15 +50,13 @@ class Manager:
         probe = subprocess.run(
             ["git", "-C", self.repo_root, "rev-parse", "--show-toplevel"],
             capture_output=True,
-            text=True,
         )
         if probe.returncode != 0:
             raise ValueError(f"不是 git 仓库根目录: {self.repo_root}")
-        top = probe.stdout.strip()
+        # 不走 text=True（Windows 下会按本地编码 GBK 解码导致乱码/异常），统一手动按 UTF-8 解码
+        top = probe.stdout.decode("utf-8", errors="replace").strip()
         if Path(top).resolve() != Path(self.repo_root):
-            raise ValueError(
-                f"不是 git 仓库根目录（仓库根在 {top}）: {self.repo_root}"
-            )
+            raise ValueError(f"不是 git 仓库根目录（仓库根在 {top}）: {self.repo_root}")
         self.worktree_dir = Path(self.repo_root) / ".potatocode" / "worktrees"
         self.session_file = Path(self.repo_root) / ".potatocode" / "worktree_session.json"
         self.symlink_dirs = list(DEFAULT_SYMLINK_DIRS)
@@ -76,11 +77,12 @@ class Manager:
             text = ""
         for entry in (".potatocode/worktrees/", ".potatocode/worktree_session.json"):
             if entry not in text:
-                print(
-                    f"worktree: .gitignore 缺少 {entry}，worktree 副本可能被 git 追踪"
-                    "（建议手动追加）",
-                    file=sys.stderr,
+                error_msg = (
+                    f"worktree: .gitignore 缺少 {entry}，"
+                    "worktree 副本可能被 git 追踪（建议手动追加）"
                 )
+                logger.warning(error_msg)
+                print(error_msg, file=sys.stderr)
 
     # ────────────────────────── 会话 ──────────────────────────
 

@@ -100,10 +100,13 @@ async def _run(root: str, ses_ctx: SessionContext) -> int:
     load_skill_tool.set_loader(skill_loader)
     load_skill_tool.set_executor(skill_executor)  # fork 分支后台启动子 Agent 用
     registry.register(load_skill_tool)
+
     install_skill_tool = InstallSkillTool(skill_loader)
     registry.register(install_skill_tool)
+
     loaded_skill_names = ", ".join(skill_loader.names())
     logger.info("已加载 %d 个 skill: %s", len(skill_loader.names()), loaded_skill_names)
+
     # ch15 SubAgent 机制：三层目录加载 + 后台任务管理器 + 5 个新工具
     # （TaskList / TaskGet / TaskStop / SendMessage / Agent），注册进同一 Registry
     subagent_catalog = subagent.load_catalog(root)

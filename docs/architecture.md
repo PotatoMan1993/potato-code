@@ -248,6 +248,7 @@ Agent 类新增 6 个构造参数（主 Agent 全部走默认值，行为不变�
 - **Fork 辅助**（`agent/fork.py`）：`build_forked_messages` 深拷贝父消息 + 补齐末尾悬空 tool_use 占位结果 + 追加 `<fork_boilerplate>` 任务消息（保历史合法性与 prompt cache 前缀，N2）；`is_fork_context` 按 Boilerplate 标记识别 Fork 对话
 - **调用深度标记**（`agent/subagent_context.py: SUBAGENT_DEPTH`，ContextVar）：Agent 工具启动子 Agent 前深度 +1（前台 await 与后台 create_task 均继承），入口发现深度 > 0 即拒绝——F24 QuerySource 的协程上下文实现，`launch_fork` 与 `Manager.send_message` 续派路径同样加标记
 - **公共 Fork 启动**（`agent/launch.py: launch_fork(ForkLaunchOpts)`）：Skill fork（ch13）复用的 SubAgent 底座——全新 `new_sub_runtime`（compact 状态全新、session 标识沿用父、不落盘）+ 受限注册中心 + `run_to_completion`
+- **Fork 子运行时**（`agent/runtime.py: new_sub_runtime_fork`）：Agent 工具 Fork 分支专用——fork 子对话克隆了父历史，故替换账本与文件追踪**共享父实例**（保证同一批历史在两侧看到的内容一致，也不破坏 prompt cache 前缀），只有自动摘要熔断器换新（避免子 Agent 的失败计数提前熔断父会话）；session 标识/上下文窗口/工作目录随父
 
 ---
 
@@ -401,7 +402,7 @@ Agent 类新增 6 个构造参数（主 Agent 全部走默认值，行为不变�
 
 - **组合结构**：`PotatoCodeApp(CompletionMixin, CommandMixin, TasksMixin, StreamMixin, App)`（`tui/app.py`）——四个 Mixin 分别负责补全菜单、命令桥接、后台任务消费（ch15）、事件流消费
 - **状态机**（`tui/view.py`）：`SELECTING → IDLE ⇄ STREAMING ⇄ APPROVING`，外加 `RESUMING`
-- **StreamMixin**：Agent 事件流消费端；APPROVING 态菜单键（↑↓ / 回车 / 数字 / y / n / d）由 `ChatTextArea._on_key` 前置拦截分派——TextArea 默认吞 enter，binding 无法覆盖。审批弹窗受 `approval_menu_lock` 串行化、结束后恢复 `_approval_prev_state`（ch15：主 Agent 弹窗=STREAMING，后台子 Agent 升级弹窗=IDLE）
+- **StreamMixin**：Agent 事件流消费端；APPROVING 态菜单键（↑↓ 或数字 1/2/3 移光标 / 回车提交 / Esc 取消）由 `ChatTextArea._on_key` 前置拦截分派——TextArea 默认吞 enter，binding 无法覆盖。审批弹窗受 `approval_menu_lock` 串行化、结束后恢复 `_approval_prev_state`（ch15：主 Agent 弹窗=STREAMING，后台子 Agent 升级弹窗=IDLE）
 - **CommandMixin**（`tui/commands.py`）：实现 UI Protocol 全部方法 + `dispatch_slash` 入口（idle 守护 / 未命中提示 / 异常兜底）；`clear_and_new_session` 串接 SessionEnd → 换 writer / conv / runtime → SessionStart；fork skill 结果回流经暂存队列在回合收尾补写
 - **TasksMixin**（`tui/tasks.py`，ch15）：`_consume_task_done` 把后台任务终态渲染为 `<task-notification>` 注入 `runtime.pending_reminders`（只对模型可见，N7）；`_consume_subagent_approvals` 消费 Manager 审批升级队列，与主弹窗共用菜单锁串行展示「来自 SubAgent」审批
 - **CompletionMixin**（`tui/complete.py`）：斜杠命令补全菜单（见第六章）

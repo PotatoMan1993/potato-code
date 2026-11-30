@@ -121,7 +121,8 @@ async def test_approval_menu_navigation_and_enter(tmp_path):
         assert app.pending is None
 
 
-async def test_approval_number_keys(tmp_path):
+async def test_approval_number_keys_move_cursor_then_enter_submits(tmp_path):
+    """数字键只移动光标（不直接提交），回车才落到对应选项。"""
     app = _new_app(tmp_path)
     async with app.run_test():
         loop = asyncio.get_running_loop()
@@ -130,12 +131,17 @@ async def test_approval_number_keys(tmp_path):
         app.pending = _pending(r1)
         app.state = SessionState.APPROVING
         app.update_approving("1")
+        assert app.approve_cursor == 0  # 数字键仅移光标，未提交
+        assert not r1.done()
+        app.update_approving("enter")
         assert r1.result() is Outcome.ALLOW_ONCE
 
         r3 = loop.create_future()
         app.pending = _pending(r3)
         app.state = SessionState.APPROVING
         app.update_approving("3")
+        assert app.approve_cursor == 2
+        app.update_approving("enter")
         assert r3.result() is Outcome.DENY_ONCE
 
 

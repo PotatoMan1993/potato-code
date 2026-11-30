@@ -91,7 +91,7 @@ def new_runtime(
 
 
 def new_sub_runtime(parent: SessionRuntime) -> SessionRuntime:
-    """构造子 Agent 专用的全新运行时（ch15 F11/N3）。
+    """构造 非fork 子 Agent 专用的全新运行时（ch15 F11/N3）。
 
     compact 三个子状态全新（决策账本 / 文件追踪 / 熔断器与父互不影响）；会话
     标识沿用父会话（不往会话目录里塞一堆空子会话）、上下文窗口与工作目录随父，
@@ -100,6 +100,26 @@ def new_sub_runtime(parent: SessionRuntime) -> SessionRuntime:
     return SessionRuntime(
         replacement=ContentReplacementState(),
         recovery=RecoveryState(),
+        auto_tracking=CompactCircuitBreaker(),
+        session=parent.session,
+        context_window=parent.context_window,
+        workspace=parent.workspace,
+    )
+
+
+def new_sub_runtime_fork(parent: SessionRuntime) -> SessionRuntime:
+    """构造 fork 子 Agent 专用的运行时（ch15 F11/N3）。
+
+    与 `new_sub_runtime` 的差别：fork 子对话克隆了父对话历史，其中的工具结果
+    替换预览与文件追踪必须与父保持一致，否则同一批历史在子 Agent 眼里会变样
+    （既影响 prompt cache 命中，也可能让模型看到与父不同的内容）——因此决策
+    账本与文件追踪**共享父实例**；只有自动摘要熔断器是全新的，避免子 Agent 的
+    失败计数把父会话提前熔断。会话标识沿用父会话、上下文窗口与工作目录随父，
+    子会话本身不挂 writer、不产生任何落盘。
+    """
+    return SessionRuntime(
+        replacement=parent.replacement,
+        recovery=parent.recovery,
         auto_tracking=CompactCircuitBreaker(),
         session=parent.session,
         context_window=parent.context_window,

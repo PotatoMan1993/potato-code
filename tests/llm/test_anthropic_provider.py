@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import anthropic
 import httpx
 import pytest
@@ -109,3 +111,74 @@ async def test_anthropic_stream_yields_single_err_event():
 
     assert len(events) == 1
     assert events[0].err is not None
+
+
+# ────────── tool_use 参数序列化（回归：中文被转成 \u 转义） ──────────
+
+
+class _ToolUseStream:
+    """模拟一次完整流：无文本增量，结束时给出带 tool_use 的 final_message。"""
+
+    def __init__(self, final_message) -> None:
+        self._final_message = final_message
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc_info) -> bool:
+        return False
+
+    def __aiter__(self):
+        # 不吐任何 delta，直接走 final_message 分支
+        return _EmptyAsyncIterator()
+
+    async def get_final_message(self):
+        return self._final_message
+
+
+class _EmptyAsyncIterator:
+    """空异步迭代器：`async for` 循环体一次都不执行。"""
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        raise StopAsyncIteration
+
+
+class _ToolUseMessages:
+    """模拟 client.messages：stream() 返回预置 final_message 的流。"""
+
+    def __init__(self, final_message) -> None:
+        self._final_message = final_message
+
+    def stream(self, **kwargs) -> _ToolUseStream:
+        return _ToolUseStream(self._final_message)
+
+
+class _ToolUseClient:
+    def __init__(self, final_message) -> None:
+        self.messages = _ToolUseMessages(final_message)
+
+
+def _tool_use_final_message(tool_input: dict) -> SimpleNamespace:
+    """构造 SDK 汇总消息的最小替身（只含 stream 读取的字段）。"""
+    return SimpleNamespace(
+        usage=SimpleNamespace(input_tokens=10, output_tokens=5),
+        stop_reason="tool_use",
+        content=[
+            SimpleNamespace(type="tool_use", id="call-1", name="grep", input=tool_input),
+        ],
+    )
+
+
+async def test_anthropic_tool_call_input_keeps_chinese_characters():
+    """tool_use 参数序列化保留中文原字符，TUI 参数预览不显示 \\u 转义。"""
+    cfg = ProviderConfig(name="t", protocol="anthropic", api_key="test", model="m")
+    provider = AnthropicProvider(cfg)
+    provider._client = _ToolUseClient(_tool_use_final_message({"pattern": "中文", "path": "src"}))  # type: ignore[assignment]
+
+    calls = [ev.tool_calls[0] async for ev in provider.stream(Request()) if ev.tool_calls]
+
+    assert calls[0].input == '{"pattern": "中文", "path": "src"}'
+    assert "\\u" not in calls[0].input

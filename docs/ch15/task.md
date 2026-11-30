@@ -259,10 +259,10 @@
    - 起点 = `p.all` 副本
    - 过滤 1:去除 `ALL_AGENT_DISALLOWED_TOOLS`
    - 过滤 2:若 `p.source >= 2`(非 builtin),再去除 `CUSTOM_AGENT_DISALLOWED_TOOLS`(本期为空,跳过)
-   - 过滤 3:若 `p.background`,与 `ASYNC_AGENT_ALLOWED_TOOLS + is_mcp_or_skill(name)` 取交集
+   - 过滤 3:若 `p.background`,与 `ASYNC_AGENT_ALLOWED_TOOLS + is_mcp_tool(name)` 取交集
    - 过滤 4:去除 `p.disallowed`
    - 过滤 5:若 `len(p.allowed) > 0`,与之取交集
-4. 辅助函数 `is_mcp_or_skill(name: str) -> bool`:`name.startswith("mcp__")`(对 skill 工具的识别本期暂不接入,Registry 不区分,先按名字前缀 + 内置基础工具白名单兜底)
+4. 辅助函数 `is_mcp_tool(name: str) -> bool`:`name.startswith("mcp__")`(对 skill 工具的识别本期暂不接入,Registry 不区分,先按名字前缀 + 内置基础工具白名单兜底)
 
 **验证:** `python -c "from potatocode.tool.filter import apply_agent_tool_filter"` 导入无误
 
@@ -278,7 +278,7 @@
    - 白名单:`allowed=["read_file", "grep"]` → 仅这两个
    - 黑 + 白:白名单先收窄,黑名单再剔除
    - 后台 + MCP 工具:MCP 工具(`mcp__xxx`)被保留(白名单 OK)
-2. 单独测试 `is_mcp_or_skill` 边界
+2. 单独测试 `is_mcp_tool` 边界
 
 **验证:** `pytest tests/tool/test_filter.py -v` 通过
 

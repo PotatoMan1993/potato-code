@@ -100,7 +100,7 @@ def approval_block(req, cursor: int) -> RenderableType:
         Text(""),
         Text("是否继续?", style="bold"),
         menu,
-        Text("↑↓ 选择 · 回车确认 · Esc 取消", style="dim"),
+        Text("↑↓ 或 1/2/3 选择 · 回车确认 · Esc 取消", style="dim"),
     )
 
 

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 import threading
 from pathlib import Path
@@ -15,6 +16,8 @@ from ..permission import Mode
 from .definition import Definition, Source
 from .embed import builtin_definitions
 from .parser import AgentParseError, parse_file
+
+logger = logging.getLogger(__name__)
 
 # 用户级定义目录（~/.potatocode/agents）
 USER_AGENTS_DIR = Path.home() / ".potatocode" / "agents"
@@ -74,7 +77,9 @@ def _load_from_dir(directory: Path, source: Source) -> list[Definition]:
         try:
             definitions.append(parse_file(path, source))
         except AgentParseError as parse_error:
-            print(f"subagent {path}: {parse_error}，已跳过", file=sys.stderr)
+            msg = f"subagent {path}: {parse_error}，已跳过"
+            print(msg, file=sys.stderr)
+            logger.warning(msg)
     return definitions
 
 

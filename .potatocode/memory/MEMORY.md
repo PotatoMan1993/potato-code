@@ -1,1 +1,2 @@
 - [project_knowledge] PotatoCode 项目概述 — PotatoCode 是用 Python 3.12 和 Textual 开发的终端 AI 编程助手，支持 Anthro…（project_knowledge_potatocode_overview.md）
+- [project_knowledge] 会话日志规范：print 同步写入 session.log — 开发 PotatoCode 时，需要 print 的 .py 文件应创建 logger，将 print 内容同步写入 session.log 会话日志文件。（project_knowledge_session_log_print_mirroring.md）

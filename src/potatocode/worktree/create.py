@@ -6,6 +6,7 @@ best-effort：任何子步骤失败只 stderr 警告，不中断创建（G4/N2�
 
 from __future__ import annotations
 
+import logging
 import shutil
 import sys
 from datetime import datetime
@@ -15,6 +16,8 @@ from typing import TYPE_CHECKING
 
 from .git import _resolve_head_sha_from_fs, _run_git, warn_stderr
 from .slug import flat_slug, validate_slug
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from .manager import Manager
@@ -99,7 +102,9 @@ async def _perform_post_creation_setup(
         try:
             await step_coro
         except Exception as exc:  # best-effort：单个步骤失败不拖垮创建（N2）
-            print(f"worktree: setup {step_name} ({step_label}): {exc}", file=sys.stderr)
+            msg = f"worktree: setup {step_name} ({step_label}): {exc}"
+            print(msg, file=sys.stderr)
+            logger.warning(msg)
 
 
 async def _copy_local_configs_step(repo_root: str, wt_path: Path) -> None:

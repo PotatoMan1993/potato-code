@@ -176,7 +176,8 @@ class AnthropicProvider:
                     ToolCall(
                         id=block.id,
                         name=block.name,
-                        input=json.dumps(block.input),
+                        # ensure_ascii=False：保留中文原字符，避免 TUI 参数预览显示 \u 转义
+                        input=json.dumps(block.input, ensure_ascii=False),
                     )
                     for block in final_message.content
                     if block.type == "tool_use"

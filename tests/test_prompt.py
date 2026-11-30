@@ -15,6 +15,7 @@ from potatocode.prompt import (
     render_banner,
     system_reminder,
 )
+from potatocode.prompt.environment import GIT_STATUS_CLEAN, GIT_STATUS_DIRTY
 from potatocode.prompt.modules import Module
 
 # ────────── 模块化装配（AC1/AC2/F1） ──────────
@@ -130,9 +131,9 @@ def test_gather_environment_degrades_in_non_git_dir(monkeypatch, tmp_path):
 
 
 def test_gather_environment_in_git_repo():
-    """git 仓库下能取到状态摘要（干净或 N 个文件改动）。"""
+    """git 仓库下能取到状态摘要（干净 或 有文件改动 两种固定文案）。"""
     env = gather_environment(version="0", model="m")
-    assert env.git_status in ("干净",) or env.git_status.endswith("个文件改动")
+    assert env.git_status in (GIT_STATUS_CLEAN, GIT_STATUS_DIRTY)
 
 
 # ────────── git 状态外调的解码健壮性（回归：Windows GBK 解码失败） ──────────
@@ -146,13 +147,22 @@ class _FakeCompletedProcess:
         self.stdout = stdout
 
 
-def test_git_status_decodes_utf8_output(monkeypatch):
-    """git 输出 UTF-8 中文文件名时应正常统计行数，不做本地编码解码。"""
+def test_git_status_reports_dirty_for_any_changes(monkeypatch):
+    """有改动时只回报固定文案，不带文件数量（数量在会话中会变，避免污染 cache）。"""
     from potatocode.prompt import environment
 
-    fake = _FakeCompletedProcess(0, "?? 中文.txt\n?? README.md\n".encode("utf-8"))
+    fake = _FakeCompletedProcess(0, "?? 中文.txt\n?? README.md\n".encode())
     monkeypatch.setattr(environment.subprocess, "run", lambda *a, **k: fake)
-    assert environment._collect_git_status() == "2 个文件改动"
+    assert environment._collect_git_status() == GIT_STATUS_DIRTY
+
+
+def test_git_status_reports_clean_for_empty_output(monkeypatch):
+    """porcelain 输出只有空白时判为干净。"""
+    from potatocode.prompt import environment
+
+    fake = _FakeCompletedProcess(0, b"\n")
+    monkeypatch.setattr(environment.subprocess, "run", lambda *a, **k: fake)
+    assert environment._collect_git_status() == GIT_STATUS_CLEAN
 
 
 def test_git_status_degrades_when_stdout_missing(monkeypatch):

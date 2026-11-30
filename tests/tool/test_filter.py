@@ -15,7 +15,7 @@ from potatocode.tool.filter import (
     FilterParams,
     apply_agent_tool_filter,
     build_sub_registry,
-    is_mcp_or_skill,
+    is_mcp_tool,
 )
 
 
@@ -132,8 +132,8 @@ def test_order_preserved() -> None:
         ("Agent", False),
     ],
 )
-def test_is_mcp_or_skill(name: str, expected: bool) -> None:
-    assert is_mcp_or_skill(name) is expected
+def test_is_mcp_tool(name: str, expected: bool) -> None:
+    assert is_mcp_tool(name) is expected
 
 
 def test_build_sub_registry() -> None:

@@ -9,6 +9,7 @@ import pytest
 
 from git_fixtures import init_repo, run_git
 from potatocode.worktree import Manager, WorktreeSession, load_session, save_session
+from potatocode.worktree import manager as manager_module
 
 
 def test_construct_rejects_non_git_dir(tmp_path: Path) -> None:
@@ -25,6 +26,37 @@ def test_construct_rejects_subdirectory_of_repo(tmp_path: Path) -> None:
     sub.mkdir()
     with pytest.raises(ValueError):
         Manager(str(sub))
+
+
+class _FakeProbe:
+    """替身：只关心 returncode/stdout 的 subprocess 返回值（stdout 为 bytes）。"""
+
+    def __init__(self, returncode: int, stdout: bytes) -> None:
+        self.returncode = returncode
+        self.stdout = stdout
+
+
+def test_construct_decodes_bytes_stdout_from_git(tmp_path: Path, monkeypatch) -> None:
+    """rev-parse 不做 text=True，stdout 是 bytes：必须手动解码后再比较路径（回归）。
+
+    去掉 text=True 后若直接 `Path(probe.stdout)`，Windows/Linux 都会抛
+    TypeError，导致 worktree 初始化被降级为 None（整个隔离能力静默失效）。
+    """
+    repo = init_repo(tmp_path / "repo")
+    fake = _FakeProbe(0, f"{repo}\n".encode())
+    monkeypatch.setattr(manager_module.subprocess, "run", lambda *a, **k: fake)
+    manager = Manager(str(repo))
+    assert manager.worktree_dir == repo / ".potatocode" / "worktrees"
+
+
+def test_construct_rejects_when_decoded_root_differs(tmp_path: Path, monkeypatch) -> None:
+    """解码后的仓库根与 repo_root 不一致时仍要拒绝（子目录场景）。"""
+    repo = init_repo(tmp_path / "repo")
+    other = tmp_path / "other"
+    fake = _FakeProbe(0, f"{other}\n".encode())
+    monkeypatch.setattr(manager_module.subprocess, "run", lambda *a, **k: fake)
+    with pytest.raises(ValueError):
+        Manager(str(repo))
 
 
 def test_construct_creates_worktree_dir(tmp_path: Path) -> None:

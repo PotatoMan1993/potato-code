@@ -53,7 +53,7 @@ from ..permission import Decision, Mode, Outcome
 from ..permission.engine import Engine
 from ..tool import DEFAULT_TIMEOUT, Registry
 from .event import CompactEvent, CompactPhase
-from .runtime import SessionRuntime, new_runtime, new_sub_runtime
+from .runtime import SessionRuntime, new_runtime, new_sub_runtime, new_sub_runtime_fork
 
 if TYPE_CHECKING:
     from .permission_upgrade import ApprovalUpgrader
@@ -1218,5 +1218,6 @@ __all__ = [
     "has_memory_signal",
     "new_runtime",
     "new_sub_runtime",
+    "new_sub_runtime_fork",
     "recent_turn",
 ]

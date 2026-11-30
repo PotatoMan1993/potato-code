@@ -208,7 +208,7 @@ class StreamMixin:
         widget.display = True
 
     def update_approving(self, key: str) -> None:
-        """APPROVING 态按键分派（F8）：↑↓/回车/数字键/便捷键，回传 Outcome。"""
+        """APPROVING 态按键分派（F8）：↑↓ 或数字键移动光标，回车提交。"""
         if self.pending is None:
             return
         if key in ("up", "k"):
@@ -217,14 +217,11 @@ class StreamMixin:
         elif key in ("down", "j"):
             self.approve_cursor = (self.approve_cursor + 1) % 3
             self._refresh_streaming_view()
+        elif key in ("1", "2", "3"):
+            self.approve_cursor = int(key) - 1
+            self._refresh_streaming_view()
         elif key == "enter":
             self._submit_approval(self.approve_cursor)
-        elif key in ("1", "2", "3"):
-            self._submit_approval(int(key) - 1)
-        elif key == "y":
-            self._submit_approval(0)
-        elif key in ("n", "d"):
-            self._submit_approval(2)
 
     def _submit_approval(self, index: int) -> None:
         """提交人在回路选择：回传 Outcome、清 pending、恢复进入前的状态。"""
