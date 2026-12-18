@@ -1,0 +1,20 @@
+undefined env var ${CONTEXT7_API_KEY} referenced by server context7
+tools: ['mcp__catia__close_catia', 'mcp__catia__offset_surface', 'mcp__catia__open_part', 'mcp__catia__start_catia']
+close_catia: Result(content='CATIA 褰撳墠鏈繍琛岋紝鏃犻渶鍏抽棴', is_error=False)
+[12/19/26 01:10:14] INFO     Tool 'open_part' failed: 'Error      server.py:438
+                             executing tool open_part:                         
+                             输入文件不存在或不是文件：E:\\potato              
+                             -code\\docs\\not-exists.CATpart'                  
+open_part missing: Result(content='Error executing tool open_part: 杈撳叆鏂囦欢涓嶅瓨鍦ㄦ垨涓嶆槸鏂囦欢锛欵:\\potato-code\\docs\\not-exists.CATpart', is_error=True)
+{
+  "tools": [
+    "mcp__catia__close_catia",
+    "mcp__catia__offset_surface",
+    "mcp__catia__open_part",
+    "mcp__catia__start_catia"
+  ],
+  "timeout": 300.0,
+  "read_only": false,
+  "close_result": "CATIA 褰撳墠鏈繍琛岋紝鏃犻渶鍏抽棴",
+  "error_result": "Error executing tool open_part: 杈撳叆鏂囦欢涓嶅瓨鍦ㄦ垨涓嶆槸鏂囦欢锛欵:\\potato-code\\docs\\not-exists.CATpart"
+}

@@ -1,6 +1,7 @@
 # 项目级放 <root>/.potatocode/mcp_servers.yaml；用户级放 ~/.potatocode/mcp_servers.yaml。
 # 同名 server 项目级完整覆盖用户级。
 # env / headers 的值支持 ${VAR} 从宿主环境变量展开；command/args 不展开。
+# timeout 为可选字段：该 server 下所有工具调用的等待秒数，不配置默认 30 秒。
 mcp_servers:
   # github:
   #   type: stdio
@@ -24,3 +25,9 @@ mcp_servers:
     env:
       # 密钥从宿主环境变量读取，勿把真实 key 写进仓库
       CONTEXT7_API_KEY: "${CONTEXT7_API_KEY}"
+  catia:
+    type: stdio
+    # 本地 CATIA MCP server：从仓库根目录启动，CATIA 启动/几何操作耗时较长故放大超时
+    command: .venv/Scripts/python.exe
+    args: ["mcp_servers/catia/catia_mcp_server.py"]
+    timeout: 300

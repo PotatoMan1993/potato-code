@@ -1,0 +1,52 @@
+[tools] ['close_catia', 'offset_surface', 'open_part', 'start_catia']
+[call] start_catia {"visible": true}
+[result] is_error=False text=CATIA 已启动（可见性：可见，PID：9992）
+[call] open_part {"file_path": "E:\\potato-code\\docs\\part1.CATPart"}
+[result] is_error=False text=已打开 .CATpart：E:\potato-code\docs\part1.CATPart
+[call] offset_surface {"file_path": "E:\\potato-code\\docs\\part1.CATPart", "surface_name": "A_Surface", "offset_distance": 5}
+[result] is_error=False text=偏置完成：源面 A_Surface，偏置距离 +5 mm；输出文件：E:\potato-code\docs\part1_offset.CATpart（已保留 A 面与新增 B 面）
+[call] offset_surface {"file_path": "E:\\potato-code\\docs\\part1.CATPart", "surface_name": "A_Surface", "offset_distance": 5}
+[result] is_error=False text=偏置完成：源面 A_Surface，偏置距离 +5 mm；输出文件：E:\potato-code\docs\part1_offset.CATpart（已保留 A 面与新增 B 面）
+[call] offset_surface {"file_path": "E:\\potato-code\\docs\\part1.CATPart", "surface_name": "A_Surface", "offset_distance": -5, "output_path": "C:\\Users\\admin\\AppData\\Local\\Temp\\catia_mcp_e2e_mlxcv3w7\\nested\\part1_offset_neg.CATpart"}
+[result] is_error=False text=偏置完成：源面 A_Surface，偏置距离 -5 mm；输出文件：C:\Users\admin\AppData\Local\Temp\catia_mcp_e2e_mlxcv3w7\nested\part1_offset_neg.CATpart（已保留 A 面与新增 B 面）
+[call] close_catia {}
+[result] is_error=False text=CATIA 已关闭
+[call] offset_surface {"file_path": "E:\\potato-code\\docs\\part1.CATPart", "surface_name": "A_Surface", "offset_distance": 3, "output_path": "C:\\Users\\admin\\AppData\\Local\\Temp\\catia_mcp_e2e_mlxcv3w7\\auto\\part1_auto.CATpart"}
+[result] is_error=False text=偏置完成：源面 A_Surface，偏置距离 +3 mm；输出文件：C:\Users\admin\AppData\Local\Temp\catia_mcp_e2e_mlxcv3w7\auto\part1_auto.CATpart（已保留 A 面与新增 B 面）
+[call] start_catia {}
+[result] is_error=False text=CATIA 已在运行（可见性：可见，PID：1764），未重复启动
+[call] close_catia {}
+[result] is_error=False text=CATIA 已关闭
+{
+  "steps": [],
+  "tools": [
+    "close_catia",
+    "offset_surface",
+    "open_part",
+    "start_catia"
+  ],
+  "pid": 9992,
+  "positive_output": {
+    "path": "E:\\potato-code\\docs\\part1_offset.CATpart",
+    "size": 75881,
+    "has_source_surface": true,
+    "has_offset_feature": true,
+    "message": "偏置完成：源面 A_Surface，偏置距离 +5 mm；输出文件：E:\\potato-code\\docs\\part1_offset.CATpart（已保留 A 面与新增 B 面）"
+  },
+  "overwrite_checked": true,
+  "negative_output": {
+    "path": "C:\\Users\\admin\\AppData\\Local\\Temp\\catia_mcp_e2e_mlxcv3w7\\nested\\part1_offset_neg.CATpart",
+    "size": 75968,
+    "message": "偏置完成：源面 A_Surface，偏置距离 -5 mm；输出文件：C:\\Users\\admin\\AppData\\Local\\Temp\\catia_mcp_e2e_mlxcv3w7\\nested\\part1_offset_neg.CATpart（已保留 A 面与新增 B 面）"
+  },
+  "closed_pid": 9992,
+  "auto_fill": {
+    "output_path": "C:\\Users\\admin\\AppData\\Local\\Temp\\catia_mcp_e2e_mlxcv3w7\\auto\\part1_auto.CATpart",
+    "size": 76006,
+    "message": "偏置完成：源面 A_Surface，偏置距离 +3 mm；输出文件：C:\\Users\\admin\\AppData\\Local\\Temp\\catia_mcp_e2e_mlxcv3w7\\auto\\part1_auto.CATpart（已保留 A 面与新增 B 面）",
+    "pid": 1764
+  },
+  "input_hash_before": "c19a3b4fbba177d76330a988f79c6112339d9ce547cce42e671623ffe5de4137",
+  "input_hash_after": "c19a3b4fbba177d76330a988f79c6112339d9ce547cce42e671623ffe5de4137",
+  "input_unchanged": true
+}

@@ -1,0 +1,27 @@
+2026-12-19 01:10:40,459 WARNING catia_mcp.session: 检测到 CATIA 实例已失效，重置会话并重新启动
+open after crash: 已打开 .CATpart：E:\potato-code\docs\part1.CATPart
+rebuilt: CATIA 已在运行（可见性：可见，PID：13152），未重复启动
+[12/19/26 01:10:54] INFO     Tool 'offset_surface' failed: 'Error server.py:438
+                             executing tool offset_surface: 未在               
+                             part1.CATPart 中找到名为                          
+                             Not_Exist_Surface                                 
+                             的曲面；可用曲面/特征名称：A_Surface              
+                             , 拉伸.1'                                         
+missing surface: Error executing tool offset_surface: 未在 part1.CATPart 中找到名为 Not_Exist_Surface 的曲面；可用曲面/特征名称：A_Surface, 拉伸.1
+                    INFO     Tool 'offset_surface' failed: 'Error server.py:438
+                             executing tool offset_surface:                    
+                             偏置距离不能为 0'                                 
+zero distance: Error executing tool offset_surface: 偏置距离不能为 0
+                    INFO     Tool 'offset_surface' failed: 'Error server.py:438
+                             executing tool offset_surface:                    
+                             输入文件必须是 .CATpart                           
+                             格式：E:\\potato-code\\README.md'                 
+wrong ext: Error executing tool offset_surface: 输入文件必须是 .CATpart 格式：E:\potato-code\README.md
+{
+  "first_pid": 16548,
+  "rebuilt_pid": 13152,
+  "missing_surface_error": "Error executing tool offset_surface: 未在 part1.CATPart 中找到名为 Not_Exist_Surface 的曲面；可用曲面/特征名称：A_Surface, 拉伸.1",
+  "zero_distance_error": "Error executing tool offset_surface: 偏置距离不能为 0",
+  "wrong_extension_error": "Error executing tool offset_surface: 输入文件必须是 .CATpart 格式：E:\\potato-code\\README.md",
+  "rebuilt_pid_exited": true
+}
