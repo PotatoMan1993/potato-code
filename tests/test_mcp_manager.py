@@ -33,6 +33,16 @@ def _fake_tool(name: str) -> McpTool:
     )
 
 
+def test_adapt_tools_propagates_server_timeout():
+    remote = mtypes.Tool(name="echo", description="", inputSchema={"type": "object"})
+
+    with_timeout = manager_module._adapt_tools("demo", [remote], EmptyCaller(), timeout=12.5)
+    without_timeout = manager_module._adapt_tools("demo", [remote], EmptyCaller())
+
+    assert with_timeout[0].timeout == 12.5
+    assert without_timeout[0].timeout is None
+
+
 @pytest.mark.asyncio
 async def test_empty_config_starts_and_closes():
     manager = await new_manager(Config(), "test")
@@ -134,7 +144,9 @@ async def test_http_headers_are_attached_to_transport(monkeypatch):
             observed["initialized"] = True
 
         async def list_tools(self):
-            return mtypes.ListToolsResult(tools=[])
+            return mtypes.ListToolsResult(
+                tools=[mtypes.Tool(name="echo", description="", inputSchema={"type": "object"})]
+            )
 
     monkeypatch.setattr(manager_module, "create_mcp_http_client", fake_http_client)
     monkeypatch.setattr(manager_module, "streamable_http_client", fake_transport)
@@ -145,6 +157,7 @@ async def test_http_headers_are_attached_to_transport(monkeypatch):
                 type="http",
                 url="https://example.test/mcp",
                 headers={"Authorization": "Bearer test-value"},
+                timeout=4.5,
             )
         }
     )
@@ -156,6 +169,8 @@ async def test_http_headers_are_attached_to_transport(monkeypatch):
     assert observed["client"] == "http-client"
     assert observed["initialized"] is True
     assert observed["implementation"].version == "9.9"
+    assert [tool.name() for tool in manager.tools()] == ["mcp__remote__echo"]
+    assert manager.tools()[0].timeout == 4.5
     await manager.close()
     assert stop_reached.is_set()
 
@@ -187,6 +202,7 @@ if __name__ == "__main__":
                 command=sys.executable,
                 args=[str(server_script)],
                 env={"POTATOCODE_MCP_TEST": "injected"},
+                timeout=7.5,
             )
         }
     )
@@ -195,6 +211,7 @@ if __name__ == "__main__":
 
     assert [tool.name() for tool in manager.tools()] == ["mcp__local__read_env"]
     assert manager.tools()[0].read_only() is True
+    assert manager.tools()[0].timeout == 7.5
     result = await manager.tools()[0].execute(json.dumps({"name": "POTATOCODE_MCP_TEST"}))
     assert result.content == "injected"
     assert result.is_error is False

@@ -144,6 +144,41 @@ async def test_execute_timeout_is_structured(monkeypatch):
 
     assert result.is_error is True
     assert "超时" in result.content
+    assert "0.02s" in result.content
+
+
+@pytest.mark.asyncio
+async def test_execute_prefers_per_tool_timeout(monkeypatch):
+    class BlockingSession:
+        async def call_tool(self, name, arguments=None):
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(tool_module, "call_timeout", 10.0)
+    tool = adapt_tool("demo", _remote_tool(), BlockingSession(), timeout=0.02)
+    assert tool is not None
+
+    result = await tool.execute("{}")
+
+    assert result.is_error is True
+    assert "超时" in result.content
+    assert "0.02s" in result.content
+
+
+@pytest.mark.asyncio
+async def test_execute_falls_back_to_global_timeout(monkeypatch):
+    class BlockingSession:
+        async def call_tool(self, name, arguments=None):
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(tool_module, "call_timeout", 0.02)
+    tool = adapt_tool("demo", _remote_tool(), BlockingSession())
+    assert tool is not None
+    assert tool.timeout is None
+
+    result = await tool.execute("{}")
+
+    assert result.is_error is True
+    assert "0.02s" in result.content
 
 
 @pytest.mark.asyncio

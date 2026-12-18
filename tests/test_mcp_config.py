@@ -162,3 +162,62 @@ def test_documented_example_parses(monkeypatch, tmp_path):
     _write(root / ".potatocode" / "mcp_servers.yaml", example.read_text(encoding="utf-8"))
 
     assert set(load_config(str(root)).servers) == {"github", "local-sqlite", "example-http"}
+
+
+def test_timeout_is_parsed_for_stdio_and_http(monkeypatch, tmp_path):
+    home = tmp_path / "home"
+    root = tmp_path / "root"
+    _use_home(monkeypatch, home)
+    _write(
+        root / ".potatocode" / "mcp_servers.yaml",
+        """
+mcp_servers:
+  int-timeout: {type: stdio, command: python, timeout: 120}
+  float-timeout: {type: http, url: https://example.test, timeout: 12.5}
+  no-timeout: {type: stdio, command: python}
+""",
+    )
+
+    servers = load_config(str(root)).servers
+
+    assert servers["int-timeout"].timeout == 120.0
+    assert servers["float-timeout"].timeout == 12.5
+    assert servers["no-timeout"].timeout is None
+
+
+def test_invalid_timeout_skips_server_and_warns(monkeypatch, tmp_path, pkg_logs):
+    home = tmp_path / "home"
+    root = tmp_path / "root"
+    _use_home(monkeypatch, home)
+    _write(
+        root / ".potatocode" / "mcp_servers.yaml",
+        """
+mcp_servers:
+  zero: {type: stdio, command: python, timeout: 0}
+  negative: {type: stdio, command: python, timeout: -5}
+  text: {type: http, url: https://example.test, timeout: "abc"}
+  boolean: {type: stdio, command: python, timeout: true}
+  good: {type: stdio, command: python, timeout: 30}
+""",
+    )
+
+    servers = load_config(str(root)).servers
+
+    assert set(servers) == {"good"}
+    assert pkg_logs.text().count("timeout must be a positive number") == 4
+
+
+def test_project_timeout_overrides_user_value(monkeypatch, tmp_path):
+    home = tmp_path / "home"
+    root = tmp_path / "root"
+    _use_home(monkeypatch, home)
+    _write(
+        home / ".potatocode" / "mcp_servers.yaml",
+        "mcp_servers:\n  shared: {type: stdio, command: python, timeout: 10}\n",
+    )
+    _write(
+        root / ".potatocode" / "mcp_servers.yaml",
+        "mcp_servers:\n  shared: {type: stdio, command: python, timeout: 90}\n",
+    )
+
+    assert load_config(str(root)).servers["shared"].timeout == 90.0

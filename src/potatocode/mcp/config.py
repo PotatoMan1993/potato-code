@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -26,6 +27,7 @@ class ServerConfig:
     env: dict[str, str] = field(default_factory=dict)
     url: str = ""
     headers: dict[str, str] = field(default_factory=dict)
+    timeout: float | None = None
 
 
 @dataclass
@@ -45,6 +47,7 @@ class _RawServer:
     env: Any = None
     url: Any = None
     headers: Any = None
+    timeout: Any = None
 
 
 def _load_file(path: Path) -> dict[str, _RawServer]:
@@ -83,6 +86,7 @@ def _load_file(path: Path) -> dict[str, _RawServer]:
             env=value.get("env"),
             url=value.get("url"),
             headers=value.get("headers"),
+            timeout=value.get("timeout"),
         )
     return servers
 
@@ -149,10 +153,26 @@ def _string_list(value: Any, field_name: str) -> tuple[list[str] | None, str | N
     return list(value), None
 
 
+def _parse_timeout(value: Any) -> tuple[float | None, str | None]:
+    """校验并规范化 server timeout：None 或正数秒，非法时返回错误描述。"""
+    if value is None:
+        return None, None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None, "timeout must be a positive number"
+    if not math.isfinite(value) or value <= 0:
+        return None, "timeout must be a positive number"
+    return float(value), None
+
+
 def _validate_server(name: str, server: _RawServer) -> ServerConfig | None:
     """把原始定义转换成安全、完整的 ServerConfig。"""
     if server.type not in ("stdio", "http"):
         logger.warning(f"skip server {name}: type must be 'stdio' or 'http'")
+        return None
+
+    timeout, timeout_error = _parse_timeout(server.timeout)
+    if timeout_error is not None:
+        logger.warning(f"skip server {name}: {timeout_error}")
         return None
 
     if server.type == "stdio":
@@ -166,7 +186,9 @@ def _validate_server(name: str, server: _RawServer) -> ServerConfig | None:
             logger.warning(f"skip server {name}: {error}")
             return None
         assert args is not None and env is not None
-        return ServerConfig(type="stdio", command=server.command, args=args, env=env)
+        return ServerConfig(
+            type="stdio", command=server.command, args=args, env=env, timeout=timeout
+        )
 
     if not isinstance(server.url, str) or not server.url:
         logger.warning(f"skip server {name}: http server requires a non-empty url")
@@ -176,7 +198,7 @@ def _validate_server(name: str, server: _RawServer) -> ServerConfig | None:
         logger.warning(f"skip server {name}: {headers_error}")
         return None
     assert headers is not None
-    return ServerConfig(type="http", url=server.url, headers=headers)
+    return ServerConfig(type="http", url=server.url, headers=headers, timeout=timeout)
 
 
 def load_config(root: str) -> Config:

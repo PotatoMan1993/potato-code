@@ -169,7 +169,7 @@ async def _session_worker(
             )
             await session.initialize()
             listed = await session.list_tools()
-            tools = _adapt_tools(name, listed.tools, session)
+            tools = _adapt_tools(name, listed.tools, session, server.timeout)
             if not ready.done():
                 ready.set_result((session, tools))
             await stop.wait()   # 阻塞不退出async with上下文，是为了让ClientSession对象存活，即与mcp server端保持连接
@@ -182,11 +182,16 @@ async def _session_worker(
             ready.set_exception(exc)
 
 
-def _adapt_tools(name: str, remote_tools: list[Any], session: ClientSession) -> list[McpTool]:
-    """适配并处理同一 server 自报重名工具的边界情形。"""
+def _adapt_tools(
+    name: str,
+    remote_tools: list[Any],
+    session: ClientSession,
+    timeout: float | None = None,
+) -> list[McpTool]:
+    """适配并处理同一 server 自报重名工具的边界情形，并把 server 超时写入每个工具。"""
     tools: dict[str, McpTool] = {}
     for remote_tool in remote_tools:
-        tool = adapt_tool(name, remote_tool, session)
+        tool = adapt_tool(name, remote_tool, session, timeout=timeout)
         if tool is None:
             continue
         if tool.full_name in tools:

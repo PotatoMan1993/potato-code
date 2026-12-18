@@ -39,6 +39,7 @@ class McpTool:
     input_schema: dict[str, Any]
     readonly: bool
     caller: CallerSession
+    timeout: float | None = None
 
     def name(self) -> str:
         return self.full_name
@@ -62,13 +63,16 @@ class McpTool:
             return Result(content=f"MCP 工具参数错误: {exc}", is_error=True)
 
         arguments = decoded or None
+        effective_timeout = self.timeout if self.timeout is not None else call_timeout
         try:
             result = await asyncio.wait_for(
                 self.caller.call_tool(self.remote_name, arguments),
-                timeout=call_timeout,
+                timeout=effective_timeout,
             )
         except TimeoutError:
-            return Result(content=f"MCP 工具调用超时 ({call_timeout:g}s)", is_error=True)
+            return Result(
+                content=f"MCP 工具调用超时 ({effective_timeout:g}s)", is_error=True
+            )
         except Exception as exc:
             return Result(content=f"MCP 工具调用失败: {exc}", is_error=True)
 
@@ -105,8 +109,13 @@ def _read_only(tool: mtypes.Tool) -> bool:
     return hint is True
 
 
-def adapt_tool(server_name: str, tool: mtypes.Tool, session: CallerSession) -> McpTool | None:
-    """校验并适配一个远端工具；非法名称不会暴露给 LLM。"""
+def adapt_tool(
+    server_name: str,
+    tool: mtypes.Tool,
+    session: CallerSession,
+    timeout: float | None = None,
+) -> McpTool | None:
+    """校验并适配一个远端工具；非法名称不会暴露给 LLM，timeout 为该工具所属 server 的调用超时。"""
     full_name = f"mcp__{server_name}__{tool.name}"
     if _VALID_NAME.fullmatch(full_name) is None:
         logger.warning(f"skip tool {full_name}: name contains illegal characters")
@@ -120,6 +129,7 @@ def adapt_tool(server_name: str, tool: mtypes.Tool, session: CallerSession) -> M
         input_schema=_schema(tool),
         readonly=_read_only(tool),
         caller=session,
+        timeout=timeout,
     )
 
 
